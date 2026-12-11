@@ -1,0 +1,14 @@
+.env
+.DS_Store
+
+# backend
+backend/.gradle/
+**/build/
+backend/**/out/
+.idea/
+*.iml
+
+# frontend
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts

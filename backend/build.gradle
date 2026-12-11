@@ -1,0 +1,33 @@
+plugins {
+	id 'org.springframework.boot' version '4.2.0' apply false
+	id 'io.spring.dependency-management' version '1.1.7' apply false
+}
+
+subprojects {
+	apply plugin: 'java'
+	apply plugin: 'io.spring.dependency-management'
+
+	group = 'com.jungle'
+	version = '0.0.1-SNAPSHOT'
+
+	repositories {
+		mavenCentral()
+	}
+
+	dependencyManagement {
+		imports {
+			mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+		}
+	}
+
+	// 툴체인 고정 대신 release=21: 설치된 JDK(24 등)로 빌드해도 결과물은 Java 21 런타임에서 돈다
+	tasks.withType(JavaCompile).configureEach {
+		options.release = 21
+		options.encoding = 'UTF-8'
+		options.compilerArgs << '-parameters'
+	}
+
+	tasks.withType(Test).configureEach {
+		useJUnitPlatform()
+	}
+}

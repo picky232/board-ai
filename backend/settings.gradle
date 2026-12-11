@@ -1,0 +1,4 @@
+rootProject.name = 'board-backend'
+
+// 모듈은 코드가 생기는 날 추가한다: rag-core(Day 2), mcp-server(Day 4), ai-agent(Day 5)
+include 'board-core', 'api-server'

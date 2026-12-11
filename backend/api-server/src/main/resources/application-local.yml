@@ -1,0 +1,4 @@
+# 로컬 개발용: --spring.profiles.active=local 로 켠다. 빈 DB일 때만 seed를 넣는다.
+app:
+  seed:
+    enabled: true

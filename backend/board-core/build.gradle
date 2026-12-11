@@ -1,0 +1,8 @@
+// 게시판 도메인과 유스케이스. api-server(웹)와 mcp-server(에이전트)가 함께 쓴다.
+plugins {
+	id 'java-library'
+}
+
+dependencies {
+	api 'org.springframework.boot:spring-boot-starter-data-jpa'
+}

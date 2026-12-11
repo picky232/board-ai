@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: api-server
+  datasource:
+    # 기본값은 로컬 docker-compose DB. AWS에서는 환경변수로 RDS 주소와 Secrets Manager 값을 넣는다.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/board}
+    username: ${DB_USERNAME:board}
+    password: ${DB_PASSWORD:board}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # 스키마는 Flyway가 만든다. JPA는 엔티티와 테이블이 맞는지만 확인한다.
+      ddl-auto: validate
+
+app:
+  seed:
+    enabled: false
