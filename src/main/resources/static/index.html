@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>정글 게시판</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: system-ui, sans-serif;
+            color: #192a23;
+            background: #f5f7f3;
+            --green: #245941;
+            --muted: #53675d;
+            --border: #dce5dd;
+        }
+
+        * { box-sizing: border-box; }
+        body { margin: 0; }
+        [hidden] { display: none !important; }
+        main { width: min(960px, calc(100% - 2rem)); margin: 4rem auto; }
+        h1, h2, h3, p { margin: 0; }
+        h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); letter-spacing: -.05em; }
+        a { color: var(--green); }
+        button, input, textarea { font: inherit; }
+        button, .button {
+            padding: .6rem .9rem;
+            border: 1px solid var(--border);
+            border-radius: .5rem;
+            color: var(--green);
+            background: white;
+            cursor: pointer;
+        }
+        button:hover { border-color: var(--green); }
+        button:disabled { opacity: .55; cursor: wait; }
+        .primary { color: white; background: var(--green); border-color: var(--green); }
+        :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+        .heading, .toolbar, .dialog-heading, .actions, .meta {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: .75rem;
+        }
+        .heading, .toolbar, .dialog-heading { justify-content: space-between; }
+        .heading { margin-bottom: 1.3rem; }
+        .panel, dialog { background: white; border: 1px solid var(--border); border-radius: .8rem; }
+        .toolbar { padding: .9rem 1rem; }
+        .status { color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+        .status[data-error="true"] { color: #9e3024; }
+        .table-wrap { overflow-x: auto; }
+        table { border-collapse: collapse; width: 100%; min-width: 550px; text-align: left; }
+        th, td { padding: .9rem 1rem; border-top: 1px solid var(--border); }
+        th { background: #edf3ed; font-size: .85rem; color: var(--muted); }
+        th:first-child { width: 42%; }
+        td:last-child { white-space: nowrap; }
+        td { overflow-wrap: anywhere; }
+        .title-button {
+            padding: 0;
+            border: 0;
+            border-radius: .15rem;
+            font-weight: 650;
+            text-align: left;
+            overflow-wrap: anywhere;
+        }
+        .title-button:hover { text-decoration: underline; }
+        .tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+        .tag { padding: .15rem .48rem; border-radius: .3rem; background: #edf3ed; font-size: .8rem; }
+        .empty { color: var(--muted); }
+        dialog { width: min(640px, calc(100% - 2rem)); max-height: 85vh; padding: 1.25rem; color: inherit; }
+        dialog::backdrop { background: rgb(17 30 23 / .46); }
+        .dialog-heading { margin-bottom: 1rem; }
+        .meta { margin-top: .55rem; color: var(--muted); font-size: .85rem; }
+        .post-body, .comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .post-body { margin-top: 1rem; line-height: 1.65; }
+        .comments { border-top: 1px solid var(--border); margin-top: 1.25rem; padding-top: 1rem; }
+        .comment-list { list-style: none; padding: 0; margin: .6rem 0 1rem; }
+        .comment-list li { padding: .65rem 0; border-bottom: 1px solid var(--border); }
+        .comment-body { margin-top: .25rem; }
+        form, label { display: grid; gap: .45rem; }
+        form { gap: .85rem; }
+        input, textarea { width: 100%; padding: .6rem; border: 1px solid #bacabe; border-radius: .4rem; }
+        textarea { resize: vertical; }
+        .actions { margin-top: .2rem; }
+        @media (max-width: 560px) { main { margin-top: 1.75rem; } }
+    </style>
+</head>
+<body>
+<main>
+    <header class="heading">
+        <h1>정글 게시판</h1>
+        <button id="new-post" type="button" class="primary">글 작성</button>
+    </header>
+
+    <section class="panel" aria-label="게시글 목록">
+        <div class="toolbar">
+            <p id="list-status" class="status" role="status"></p>
+            <div class="actions">
+                <a href="/api/posts" target="_blank" rel="noopener">JSON 보기</a>
+                <button id="reload" type="button">새로고침</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th scope="col">제목</th><th scope="col">작성자</th><th scope="col">태그</th><th scope="col">작성일</th></tr>
+                </thead>
+                <tbody id="posts"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<dialog id="detail" aria-labelledby="detail-heading">
+    <header class="dialog-heading">
+        <h2 id="detail-heading">게시글 상세</h2>
+        <button type="button" data-close>닫기</button>
+    </header>
+    <p id="detail-status" class="status" role="status"></p>
+    <article id="detail-content" hidden>
+        <h3 id="detail-title"></h3>
+        <div class="meta">
+            <span id="detail-author"></span>
+            <time id="detail-date"></time>
+            <span id="detail-tags" class="tags"></span>
+        </div>
+        <p id="detail-body" class="post-body"></p>
+
+        <section class="comments" aria-labelledby="comments-heading">
+            <h3 id="comments-heading">댓글</h3>
+            <ul id="comments" class="comment-list"></ul>
+            <form id="comment-form">
+                <label>작성자 <input name="author" maxlength="50" required></label>
+                <label>댓글 내용 <textarea name="body" rows="3" required></textarea></label>
+                <div class="actions">
+                    <button type="submit" class="primary">댓글 등록</button>
+                    <p id="comment-status" class="status" role="status"></p>
+                </div>
+            </form>
+        </section>
+    </article>
+</dialog>
+
+<dialog id="compose" aria-labelledby="compose-heading">
+    <header class="dialog-heading">
+        <h2 id="compose-heading">게시글 작성</h2>
+        <button type="button" data-close>닫기</button>
+    </header>
+    <form id="post-form">
+        <label>제목 <input name="title" maxlength="50" required autofocus></label>
+        <label>작성자 <input name="author" maxlength="50" required></label>
+        <label>본문 <textarea name="body" rows="6" required></textarea></label>
+        <label>태그 <input name="tags" placeholder="예 운영체제, 스레드"></label>
+        <div class="actions">
+            <button type="submit" class="primary">게시글 저장</button>
+            <p id="post-status" class="status" role="status"></p>
+        </div>
+    </form>
+</dialog>
+
+<script>
+    const byId = (id) => document.getElementById(id);
+    const postsPath = "/api/posts";
+    const detailPath = (id) => `${postsPath}/${encodeURIComponent(id)}`;
+    const detail = byId("detail");
+    const compose = byId("compose");
+    const listStatus = byId("list-status");
+    const detailStatus = byId("detail-status");
+    const postStatus = byId("post-status");
+    const commentStatus = byId("comment-status");
+    let selectedPostId;
+    let listRequest;
+    let detailRequest;
+
+    function showStatus(target, message, isError = false) {
+        target.textContent = message;
+        target.dataset.error = isError;
+    }
+
+    async function request(method, path, { data, signal } = {}) {
+        const options = { method, signal };
+        if (data) {
+            options.headers = { "Content-Type": "application/json" };
+            options.body = JSON.stringify(data);
+        }
+        const response = await fetch(path, options);
+        if (!response.ok) {
+            throw new Error(`${method} ${path} 요청 실패 (HTTP ${response.status})`);
+        }
+        if (method === "GET") return response.json();
+    }
+
+    function displayDate(value) {
+        return value ? value.replace("T", " ").slice(0, 16) : "—";
+    }
+
+    function renderTags(element, tags) {
+        element.replaceChildren();
+        if (!tags?.length) {
+            element.textContent = "—";
+            return;
+        }
+        for (const tag of tags) {
+            const badge = document.createElement("span");
+            badge.className = "tag";
+            badge.textContent = tag;
+            element.append(badge);
+        }
+    }
+
+    function postRow(post) {
+        const row = document.createElement("tr");
+        const title = document.createElement("button");
+        title.type = "button";
+        title.className = "title-button";
+        title.textContent = post.title;
+        title.addEventListener("click", () => openDetail(post.id));
+        row.insertCell().append(title);
+        row.insertCell().textContent = post.author;
+        const tags = document.createElement("div");
+        tags.className = "tags";
+        renderTags(tags, post.tags);
+        row.insertCell().append(tags);
+        row.insertCell().textContent = displayDate(post.created_at);
+        return row;
+    }
+
+    async function loadPosts({ afterSave = false } = {}) {
+        listRequest?.abort();
+        const requestController = new AbortController();
+        listRequest = requestController;
+        byId("reload").disabled = true;
+        showStatus(listStatus, "게시글을 불러오는 중…");
+        try {
+            const posts = await request("GET", postsPath, { signal: requestController.signal });
+            if (requestController.signal.aborted) return;
+            byId("posts").replaceChildren(...posts.map(postRow));
+            const count = posts.length ? `게시글 ${posts.length}개` : "등록된 게시글이 없어요.";
+            showStatus(listStatus, afterSave ? `게시글을 저장했어요. ${count}` : count);
+        } catch (error) {
+            if (!requestController.signal.aborted) showStatus(listStatus, error.message, true);
+        } finally {
+            if (listRequest === requestController) byId("reload").disabled = false;
+        }
+    }
+
+    function renderComments(comments) {
+        const list = byId("comments");
+        list.replaceChildren();
+        if (!comments?.length) {
+            const empty = document.createElement("li");
+            empty.className = "empty";
+            empty.textContent = "등록된 댓글이 없어요.";
+            list.append(empty);
+            return;
+        }
+        for (const comment of comments) {
+            const item = document.createElement("li");
+            const author = document.createElement("strong");
+            const date = document.createElement("time");
+            const body = document.createElement("p");
+            author.textContent = comment.author;
+            date.className = "status";
+            date.dateTime = comment.created_at ?? "";
+            date.textContent = displayDate(comment.created_at);
+            body.className = "comment-body";
+            body.textContent = comment.body;
+            item.append(author, " · ", date, body);
+            list.append(item);
+        }
+    }
+
+    async function loadDetail(id) {
+        detailRequest?.abort();
+        const requestController = new AbortController();
+        detailRequest = requestController;
+        showStatus(detailStatus, "게시글을 불러오는 중…");
+        try {
+            const post = await request("GET", detailPath(id), { signal: requestController.signal });
+            if (requestController.signal.aborted) return;
+            byId("detail-title").textContent = post.title;
+            byId("detail-author").textContent = post.author;
+            byId("detail-date").dateTime = post.created_at ?? "";
+            byId("detail-date").textContent = displayDate(post.created_at);
+            byId("detail-body").textContent = post.body;
+            renderTags(byId("detail-tags"), post.tags);
+            renderComments(post.comments);
+            byId("detail-content").hidden = false;
+            showStatus(detailStatus, "");
+        } catch (error) {
+            if (!requestController.signal.aborted) showStatus(detailStatus, error.message, true);
+        }
+    }
+
+    function openDetail(id) {
+        selectedPostId = id;
+        byId("detail-content").hidden = true;
+        byId("comment-form").reset();
+        showStatus(commentStatus, "");
+        detail.showModal();
+        loadDetail(id);
+    }
+
+    function formValues(form) {
+        const values = new FormData(form);
+        return Object.fromEntries([...values].map(([key, value]) => [key, value.trim()]));
+    }
+
+    byId("post-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const submit = form.querySelector('[type="submit"]');
+        const { title, author, body, tags } = formValues(form);
+        if (!title || !author || !body) {
+            showStatus(postStatus, "제목, 작성자, 본문을 입력해 주세요.", true);
+            return;
+        }
+        submit.disabled = true;
+        showStatus(postStatus, "게시글을 저장하는 중…");
+        try {
+            await request("POST", postsPath, {
+                data: { title, author, body, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean) }
+            });
+            form.reset();
+            compose.close();
+            await loadPosts({ afterSave: true });
+        } catch (error) {
+            showStatus(postStatus, error.message, true);
+        } finally {
+            submit.disabled = false;
+        }
+    });
+
+    byId("comment-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const submit = form.querySelector('[type="submit"]');
+        const id = selectedPostId;
+        const data = formValues(form);
+        if (!data.author || !data.body) {
+            showStatus(commentStatus, "작성자와 댓글 내용을 입력해 주세요.", true);
+            return;
+        }
+        submit.disabled = true;
+        showStatus(commentStatus, "댓글을 등록하는 중…");
+        try {
+            await request("POST", `${detailPath(id)}/comments`, { data });
+            if (detail.open && selectedPostId === id) {
+                form.reset();
+                showStatus(commentStatus, "댓글을 등록했어요.");
+                await loadDetail(id);
+            }
+        } catch (error) {
+            if (detail.open && selectedPostId === id) showStatus(commentStatus, error.message, true);
+        } finally {
+            submit.disabled = false;
+        }
+    });
+
+    for (const dialog of [detail, compose]) {
+        dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+    }
+    detail.addEventListener("close", () => detailRequest?.abort());
+    byId("new-post").addEventListener("click", () => compose.showModal());
+    byId("reload").addEventListener("click", () => loadPosts());
+    loadPosts();
+</script>
+</body>
+</html>
