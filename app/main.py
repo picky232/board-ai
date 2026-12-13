@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from app.config import AI_ENABLED
 from app.routes.agent import router as agent_router
+from app.routes.posts import router as posts_router
 # 서버 본체(애플리케이션 객체).
 # 실행할 때 `uvicorn app.main:app` 의 마지막 `app` 이 바로 이 변수를 가리킨다.
 # (app 폴더 → main.py 파일 → 그 안의 app 변수)
@@ -17,6 +18,7 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 app.include_router(agent_router)
+app.include_router(posts_router)
 
 # 데코레이터(@) = 주소와 함수를 연결하는 표시.
 # "GET 방식으로 / 주소에 요청이 오면 바로 아래 함수를 실행해라" 라는 뜻.
