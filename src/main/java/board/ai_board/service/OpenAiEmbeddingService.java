@@ -33,7 +33,7 @@ public class OpenAiEmbeddingService {
 
         // 모델 이름과 입력 문장을 JSON으로 보내고, 응답 JSON을 EmbeddingResponse로 읽는다.
         EmbeddingResponse response = client.post()
-            .uri("/embeddings")
+            .uri("/v1/embeddings")
             .headers(headers -> headers.setBearerAuth(apiKey))
             .contentType(MediaType.APPLICATION_JSON)
             .body(Map.of("model", MODEL, "input", text, "encoding_format", "float"))

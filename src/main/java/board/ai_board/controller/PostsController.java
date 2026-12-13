@@ -10,15 +10,20 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import board.ai_board.dto.*;
+import board.ai_board.service.PostIndexService;
 import board.ai_board.service.PostService;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @RestController
 @RequestMapping("/api")
 public class PostsController {
-    PostService postService;
+    private final PostService postService;
+    private final PostIndexService postIndexService;
 
-    public PostsController(PostService postService) {
+    public PostsController(PostService postService, PostIndexService postIndexService) {
         this.postService = postService;
+        this.postIndexService = postIndexService;
     }
 
     /* 게시글 목록 조회 */
@@ -36,7 +41,9 @@ public class PostsController {
     /* 게시글 작성 */
     @PostMapping("/posts")
     public CreatedResponse createPost(@RequestBody CreatePostRequest request) {
-        return postService.createPost(request);
+        CreatedResponse created = postService.createPost(request);
+        indexSafely(created.id());
+        return created;
     }
 
     /* 댓글 작성 */
@@ -45,6 +52,16 @@ public class PostsController {
         @RequestBody CreateCommentRequest request,
         @PathVariable("id") Long id
     ) {
-        return postService.createComment(request, id);
+        CreatedResponse created = postService.createComment(request, id);
+        indexSafely(id);
+        return created;
+    }
+
+    private void indexSafely(Long postId) {
+        try {
+            postIndexService.indexPost(postId);
+        } catch (RuntimeException e) {
+            log.warn("게시글 색인 실패");
+        }
     }
 }
