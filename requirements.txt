@@ -4,3 +4,4 @@ uvicorn[standard]==0.56.0
 pymongo==4.20.3
 openai==3.66.0
 python-dotenv==1.2.4
+mcp[cli]==1.x.x
