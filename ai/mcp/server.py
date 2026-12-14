@@ -1,4 +1,7 @@
 from mcp.server.fastmcp import FastMCP # MCP SDK에서 서버를 쉽게 만드는 도구 상자를 가져온다.
+from bson import ObjectId
+from bson.errors import InvalidId
+from app.db.client import posts, comments
 from ai.rag.search import search
 from ai.rag.answer import MIN_SCORE
 
@@ -26,6 +29,27 @@ def search_posts(query: str, limit: int=5) -> list[dict]:
             break
 
     return posts
+
+@mcp.tool()
+def get_post(post_id: str) -> dict:
+    """
+        search_posts로 찾은 글의 본문, 태그, 댓글 전체가 필요할 때 사용합니다. post_id는 search_posts가 돌려준 값을 넣으세요.
+    """
+    try:
+        oid = ObjectId(post_id)  
+    except InvalidId:
+        return {"error": "올바르지 않은 글 id이에요."}
+    post = posts.find_one({"_id": oid})          # ③ 문자열 → ObjectId
+    if post is None:
+        return {"error": "글을 찾을 수 없어요"}
+    cmts = comments.find({"post_id": post["_id"]})
+    return {
+        "post_id": str(post["_id"]),
+        "title": post["title"],
+        "content": post["content"],
+        "tags": post.get("tags", []),
+        "comments": [c["content"] for c in cmts],     # ④ 댓글 본문 필드 이름
+    }
 
 if __name__ == "__main__": # "이 파일을 직접 실행했을 때:만이라는 의미의 코드
     mcp.run()
