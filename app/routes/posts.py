@@ -9,6 +9,9 @@ class PostCreate(BaseModel): # import한 Pydantic 기본 클래스
     content: str
     author: str
 
+class CommentCreate(BaseModel):
+    author: str
+    comment: str
 
 router = APIRouter(prefix="/api/posts")   # 이 파일의 주소는 전부 /api/posts 시작
 
@@ -40,6 +43,11 @@ def get_post(post_id: str):
         raise HTTPException(status_code=404, detail="Post not found")
 
     post["_id"] = str(post["_id"])
+    post["comments"] = []
+    for c in comments.find({"post_id": oid}).sort("created_at", 1):
+        c["_id"] = str(c["_id"])
+        c["post_id"] = str(c["post_id"])
+        post["comments"].append(c)
     return post
 
 @router.post("", status_code=201)
@@ -48,3 +56,20 @@ def create_post(body: PostCreate):
     doc["created_at"] = datetime.now(timezone.utc)
     result = posts.insert_one(doc)                      # 하나 넣기
     return {"_id": str(result.inserted_id)}             # 새로 생긴 id
+
+@router.post("/{post_id}/comments", status_code=201)
+def create_comment(post_id: str, body: CommentCreate):
+    # (ObjectId 변환 + 형식 오류 404는 상세 API와 동일)
+    try:
+        oid = ObjectId(post_id)                      # 형식이 틀리면 여기서 오류
+    except Exception:
+        raise HTTPException(status_code=404, detail="Post not found")
+    
+    if posts.find_one({"_id": oid}) is None:         # ② 글이 있는지 먼저 확인
+        raise HTTPException(status_code=404, detail="Post not found")
+
+    doc = body.model_dump()
+    doc["post_id"] = oid                        # 어느 글의 댓글인지 연결
+    doc["created_at"] = datetime.now(timezone.utc)
+    result = comments.insert_one(doc)                  # ③ 하나 넣기
+    return {"_id": str(result.inserted_id)}             # ④ 새 id
