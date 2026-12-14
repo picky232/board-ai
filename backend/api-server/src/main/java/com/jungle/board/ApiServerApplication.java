@@ -2,6 +2,7 @@ package com.jungle.board;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableAsync;
 
 /**
  * 서버의 시작점. Flask의 app.py에서 app = Flask(...) 하고 app.run() 하는 역할.
@@ -18,6 +19,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *                        DB 연결, Flyway, JPA를 설정한다.
  */
 @SpringBootApplication
+@EnableAsync // @Async가 붙은 메서드를 별도 스레드에서 실행 (새 글 색인이 응답을 늦추지 않게)
 public class ApiServerApplication {
 
 	// Java 프로그램의 시작 함수. 여기서 Spring을 켜면 위 1~3이 실행되고 서버가 요청을 기다린다.

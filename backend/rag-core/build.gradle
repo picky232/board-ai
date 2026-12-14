@@ -1,0 +1,11 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    api project(':board-core')
+    // Gemini API 호출용 RestClient
+    api 'org.springframework:spring-web'
+    // Gemini 스트리밍 응답(SSE)의 한 줄씩 온 JSON을 읽는다. 버전은 Spring Boot BOM이 정한다.
+    implementation 'tools.jackson.core:jackson-databind'
+}

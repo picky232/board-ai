@@ -1,16 +1,25 @@
 # 로컬 개발용 DB. AWS에서는 RDS for PostgreSQL(pgvector 확장)로 대체한다.
+# 이미지를 직접 만들지 않는다(Dockerfile 없음). 공개 이미지를 받아 컨테이너로 실행만 한다.
+# Docker가 만드는 것은 빈 DB(board)까지. 테이블은 Spring 시작 때 Flyway가, seed 글은 SeedLoader가 넣는다.
+
+# 프로젝트 이름. 폴더 이름이 바뀌어도 컨테이너·볼륨 이름(board-ai_pgdata)이 그대로 유지된다.
 name: board-ai
 services:
   db:
+    # PostgreSQL 17 + pgvector 확장이 미리 설치된 이미지. 확장은 V2 SQL의 CREATE EXTENSION vector로 켠다.
     image: pgvector/pgvector:pg17
+    # 컨테이너를 처음 만들 때만 쓰이는 값: 이 이름의 DB와 사용자를 만든다. (로컬 전용 비밀번호)
     environment:
       POSTGRES_DB: board
       POSTGRES_USER: board
       POSTGRES_PASSWORD: board
+    # 내 Mac의 5432 포트를 컨테이너 5432에 연결. 127.0.0.1이라 다른 기기에서는 접속할 수 없다.
     ports:
       - "127.0.0.1:5432:5432"
+    # DB 파일을 볼륨에 저장해서 컨테이너를 꺼도 데이터가 남는다. docker compose down -v 하면 지워진다.
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # 3초마다 DB가 접속을 받을 수 있는지 확인 (docker compose ps에서 healthy로 보임)
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U board -d board"]
       interval: 3s

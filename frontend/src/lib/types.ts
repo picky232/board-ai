@@ -52,3 +52,28 @@ export type ProblemDetail = {
   detail?: string;
   errors?: Record<string, string>;
 };
+
+// 백엔드 RagAnswerService.Answer와 짝. grounded=true면 게시글 근거로 만든 답이다.
+export type AskStatus = "ANSWERED" | "GENERAL" | "NO_MATCH" | "BLOCKED" | "SMALL_TALK";
+
+export type RagSource = {
+  postId: number;
+  title: string;
+  distance: number;
+};
+
+export type AskAnswer = {
+  status: AskStatus;
+  grounded: boolean;
+  answer: string;
+  sources: RagSource[];
+  citedPostIds: number[];
+  cached: boolean;
+  elapsedMs: number;
+};
+
+export type PostSummaryResult = {
+  postId: number;
+  summary: string;
+  cached: boolean;
+};

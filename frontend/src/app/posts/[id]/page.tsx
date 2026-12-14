@@ -4,6 +4,7 @@ import Tags from "@/components/Tags";
 import { getPost } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import CommentForm from "./CommentForm";
+import SummaryButton from "./SummaryButton";
 
 export default async function PostDetailPage({ params }: PageProps<"/posts/[id]">) {
   const { id } = await params;
@@ -25,17 +26,7 @@ export default async function PostDetailPage({ params }: PageProps<"/posts/[id]"
 
       <p className="whitespace-pre-wrap leading-7">{post.body}</p>
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          disabled
-          aria-describedby="summary-hint"
-          className="rounded border border-gray-300 px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          AI 요약
-        </button>
-        <span id="summary-hint" className="text-sm text-gray-500">Day 4에 연결 예정</span>
-      </div>
+      <SummaryButton postId={post.id} />
 
       <section className="space-y-4">
         <h2 className="text-lg font-semibold">댓글 {post.comments.length}개</h2>

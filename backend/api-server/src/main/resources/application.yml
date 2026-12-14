@@ -1,4 +1,9 @@
 spring:
+  config:
+    # 로컬 개발용 .env 읽기. backend/에서 실행하면 ../, backend/api-server/에서 실행하면 ../../가 프로젝트 루트다.
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:../../.env[.properties]
   application:
     name: api-server
   datasource:
@@ -13,5 +18,27 @@ spring:
       ddl-auto: validate
 
 app:
+  # 접속 주소별 1분 허용 횟수. Gemini 무료 한도(분당 요청 수)를 한 사람이 다 써서 모두의 AI 기능이 503이 되는 것을 막는다.
+  # 평가 스크립트처럼 연속 호출할 때는 환경변수 APP_RATELIMIT_AIPERMINUTE로 늘린다.
+  rate-limit:
+    ai-per-minute: 20
+    write-per-minute: 10
   seed:
     enabled: false
+  gemini:
+    # 키는 서버에만 둔다. 없으면 빈 문자열이 되고 AI 기능만 503으로 꺼진다.
+    api-key: ${GEMINI_API_KEY:}
+    embedding-model: gemini-embedding-001
+    # 답변·요약 생성 모델. 2026-12-13 실측: 3.1-flash-lite가 첫 글자 0.34~0.42초로 가장 안정적(3.5-flash-lite는 0.6~9.8초로 들쭉날쭉).
+    chat-model: gemini-3.1-flash-lite
+  rag:
+    # 서버 시작 때 색인이 없거나 바뀐 글을 색인할지. local 프로필에서만 켠다(테스트·빌드에서 Gemini 호출 방지).
+    reindex-on-startup: false
+    # 서버 시작 때 추천 질문 답과 AI 요약을 미리 만들지. reindex와 같은 이유로 local 프로필에서만 켠다.
+    warmup-on-startup: false
+    # 조각의 코사인 거리가 이보다 멀면 근거로 쓰지 않는다. 근거가 없으면 일반 지식 답(GENERAL)으로 넘어간다.
+    # 2026-12-13 평가: 관련 질문 32개는 최대 0.342, 무관한 질문 11개는 최소 0.361(가드가 막는 크롤러 질문), 그다음 0.390.
+    # 2026-12-14 구어체 질문 23개: 0.35면 21개, 0.38이면 22개가 근거로 쓰임(정답 거리 0.358 구제). 0.40은 무관 질문 4개가 더 통과.
+    max-distance: 0.38
+    # 위젯의 추천 질문. 쉼표로 구분한다(@Value는 YAML 목록을 못 읽는다).
+    suggestions: 스레드끼리 스택도 공유해?, 다익스트라에서 음수 간선이 안 되는 이유는?, JPA N+1 문제는 어떻게 해결해?

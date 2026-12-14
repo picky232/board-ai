@@ -1,10 +1,13 @@
 import type {
+  AskAnswer,
   Comment,
   CreateCommentRequest,
   CreatePostRequest,
   PostDetail,
   PostPage,
+  PostSummaryResult,
   ProblemDetail,
+  RagSource,
 } from "./types";
 
 // 서버 컴포넌트는 백엔드를 직접 부르고, 브라우저는 next.config.ts의 rewrites를 거쳐 같은 출처로 부른다.
@@ -58,4 +61,56 @@ export function createPost(body: CreatePostRequest): Promise<PostDetail> {
 
 export function createComment(postId: number, body: CreateCommentRequest): Promise<Comment> {
   return postJson(`/api/posts/${postId}/comments`, body);
+}
+
+export function getSuggestions(): Promise<string[]> {
+  return request("/api/rag/suggestions");
+}
+
+export function getSummary(postId: number): Promise<PostSummaryResult> {
+  return request(`/api/rag/summary/${postId}`);
+}
+
+/**
+ * AI 도우미 질문. 서버가 SSE로 sources → delta(글자 조각)… → done 순서로 보낸다.
+ * EventSource는 POST를 못 보내서 fetch 스트림을 직접 읽는다.
+ */
+export async function askStream(
+  question: string,
+  on: { sources: (s: RagSource[]) => void; delta: (text: string) => void },
+): Promise<AskAnswer> {
+  const res = await fetch(BASE + "/api/rag/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({ question }),
+  });
+  if (!res.ok || !res.body) {
+    const problem = await res.json().catch(() => ({ status: res.status }));
+    throw new ApiError(problem);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    // 이벤트는 빈 줄로 구분된다. 마지막 조각은 아직 덜 온 것일 수 있어서 남겨 둔다.
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const raw of events) {
+      const event = raw.match(/^event:\s?(.*)$/m)?.[1];
+      const data = raw
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.replace(/^data:\s?/, ""))
+        .join("\n");
+      if (!event || !data) continue;
+      const payload = JSON.parse(data);
+      if (event === "sources") on.sources(payload);
+      else if (event === "delta") on.delta(payload.text);
+      else if (event === "done") return payload;
+      else if (event === "error") throw new ApiError({ status: 503, detail: payload.detail });
+    }
+  }
+  throw new ApiError({ status: 502, detail: "답변이 중간에 끊겼어요. 다시 시도해 주세요." });
 }

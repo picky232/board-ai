@@ -86,7 +86,7 @@ export default function WritePage() {
           >
             AI로 점검
           </button>
-          <span id="review-hint" className="text-sm text-gray-500">Day 5에 연결 예정</span>
+          <span id="review-hint" className="text-sm text-gray-500">준비 중인 기능이에요</span>
         </div>
       </form>
     </div>

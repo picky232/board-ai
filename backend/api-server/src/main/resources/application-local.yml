@@ -2,3 +2,6 @@
 app:
   seed:
     enabled: true
+  rag:
+    reindex-on-startup: true
+    warmup-on-startup: true

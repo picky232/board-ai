@@ -1,6 +1,7 @@
 package com.jungle.board.api.common;
 
 import com.jungle.board.core.post.PostNotFoundException;
+import com.jungle.board.rag.GeminiUnavailableException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
@@ -25,6 +26,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(PostNotFoundException.class)
 	ProblemDetail handlePostNotFound(PostNotFoundException ex) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+	}
+
+	@ExceptionHandler(GeminiUnavailableException.class)
+	ProblemDetail handleGeminiUnavailable(GeminiUnavailableException ex) {
+		logger.warn("Gemini 사용 불가: " + ex.getMessage());
+		return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+				"AI 기능을 잠시 사용할 수 없어요. 잠시 후 다시 시도해 주세요.");
 	}
 
 	@Override
