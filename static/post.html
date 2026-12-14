@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- 02 게시글 상세 (BOARD-14, BOARD-27 요약). /static/post.html?id=<게시글 _id> -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>게시글 · Jungle Knowledge</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="detail">
+  <main class="container">
+    <div id="post-state" class="state">불러오는 중…</div>
+
+    <article id="post-view" class="hidden">
+      <h1 id="post-title" class="page-title"></h1>
+      <p id="post-meta" class="post-meta"></p>
+      <div class="card"><div id="post-content" class="post-body"></div></div>
+
+      <!-- AI 요약: 버튼을 누를 때 처음 한 번 요청하고, 이후에는 보기 / 접기만 -->
+      <button id="summary-toggle" class="btn btn-soft summary-toggle" type="button">본문·댓글 AI 요약 보기 / 접기</button>
+      <section id="summary-box" class="ai-box hidden">
+        <div class="ai-label">AI 요약</div>
+        <p id="summary-text"></p>
+        <div class="ai-note">AI 생성 결과는 원문과 함께 확인해 주세요.</div>
+        <button id="summary-retry" class="btn hidden" type="button" style="margin-top:12px">요약 다시 시도</button>
+      </section>
+
+      <h2 id="comment-title" class="section-title">댓글</h2>
+      <div id="comment-list" class="comment-list"></div>
+
+      <form id="comment-form" class="card">
+        <div class="field">
+          <label for="comment-author">작성자</label>
+          <input id="comment-author" type="text" placeholder="정글러" maxlength="30" required>
+        </div>
+        <div class="field">
+          <label for="comment-content">댓글</label>
+          <textarea id="comment-content" placeholder="나의 경험이나 추가 질문을 남겨주세요." required></textarea>
+        </div>
+        <button id="comment-submit" class="btn btn-primary" type="submit">댓글 저장</button>
+        <div id="comment-error" class="error-text hidden"></div>
+      </form>
+    </article>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/post.js"></script>
+</body>
+</html>

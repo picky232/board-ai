@@ -1,17 +1,34 @@
 <!DOCTYPE html>
-<!-- 이 파일은 FastAPI 의 mount 덕분에 http://127.0.0.1:8000/static/index.html 로 열린다.
-     파이썬 함수를 거치지 않고, 파일 내용이 그대로 브라우저로 전달된다. -->
-<html lang="en">
+<!-- 01 게시글 목록 (BOARD-13). http://127.0.0.1:8000/static/index.html -->
+<html lang="ko">
 <head>
-    <!-- 한글이 깨지지 않도록 글자 인코딩을 UTF-8 로 지정 -->
-    <meta charset="UTF-8">
-    <!-- 휴대폰에서도 화면 폭에 맞게 보이도록 하는 설정 -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- 브라우저 탭에 표시되는 제목 -->
-    <title>서버 테스트</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>학습 Q&amp;A · Jungle Knowledge</title>
+  <link rel="stylesheet" href="/static/css/style.css">
 </head>
-<body>
-    <!-- 화면에 실제로 보이는 내용 -->
-    <h1>게시판</h1>
+<body data-page="list">
+  <main class="container">
+    <h1 class="page-title">학습 Q&amp;A</h1>
+    <p class="page-desc">질문을 나누고, 게시글에서 답을 찾아보세요.</p>
+
+    <form id="search-form" class="search-row">
+      <div class="field">
+        <label for="search-input">게시글 검색</label>
+        <input id="search-input" type="text" placeholder="제목이나 본문에서 찾기">
+      </div>
+      <button class="btn btn-soft" type="submit">검색</button>
+    </form>
+
+    <div class="list-head">
+      <span id="post-count">게시글을 불러오는 중…</span>
+      <a class="btn btn-primary" href="/static/write.html">질문 작성</a>
+    </div>
+
+    <div id="post-list" class="post-list"></div>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/list.js"></script>
 </body>
 </html>

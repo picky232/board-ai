@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- 04 AI 도우미 (BOARD-28). /static/assistant.html -->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 도우미 · Jungle Knowledge</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body data-page="assistant">
+  <main class="container">
+    <h1 class="page-title">AI 도우미</h1>
+    <p class="page-desc">게시글에서 근거를 찾아 답변해요.</p>
+
+    <form id="ask-form" class="search-row">
+      <div class="field">
+        <label for="question">질문</label>
+        <input id="question" type="text" maxlength="300" placeholder="예: 프로세스와 스레드의 문맥 교환 비용이 다른 이유는?">
+      </div>
+      <button id="ask-btn" class="btn btn-primary" type="submit" style="min-width:100px">질문하기</button>
+    </form>
+
+    <section id="answer" class="card answer-card hidden"></section>
+  </main>
+
+  <script src="/static/js/common.js"></script>
+  <script src="/static/js/assistant.js"></script>
+</body>
+</html>
