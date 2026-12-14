@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from datetime import datetime, timezone
 from bson import ObjectId
 from app.db.client import posts, comments
+from ai.rag.ingest import index_post
 
 class PostCreate(BaseModel): # import한 Pydantic 기본 클래스
     title: str
@@ -54,7 +55,13 @@ def get_post(post_id: str):
 def create_post(body: PostCreate):
     doc = body.model_dump()                             # 모델 → dict
     doc["created_at"] = datetime.now(timezone.utc)
-    result = posts.insert_one(doc)                      # 하나 넣기
+    result = posts.insert_one(doc) # 하나 넣기
+    # 추가된 글의 chunks에 embedding한 데이터 insert
+    doc["_id"] = result.inserted_id
+    try:
+        index_post(doc)
+    except Exception as e:
+        print("임베딩 실패", e)
     return {"_id": str(result.inserted_id)}             # 새로 생긴 id
 
 @router.post("/{post_id}/comments", status_code=201)
