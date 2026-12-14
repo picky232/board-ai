@@ -69,15 +69,21 @@ def create_post(body: PostCreate):
 def create_comment(post_id: str, body: CommentCreate):
     # (ObjectId 변환 + 형식 오류 404는 상세 API와 동일)
     try:
-        oid = ObjectId(post_id)                      # 형식이 틀리면 여기서 오류
+        oid = ObjectId(post_id)                    
     except Exception:
         raise HTTPException(status_code=404, detail="Post not found")
     
-    if posts.find_one({"_id": oid}) is None:         # ② 글이 있는지 먼저 확인
+    if posts.find_one({"_id": oid}) is None:         
         raise HTTPException(status_code=404, detail="Post not found")
 
     doc = body.model_dump()
-    doc["post_id"] = oid                        # 어느 글의 댓글인지 연결
+    doc["post_id"] = oid                        
     doc["created_at"] = datetime.now(timezone.utc)
-    result = comments.insert_one(doc)                  # ③ 하나 넣기
-    return {"_id": str(result.inserted_id)}             # ④ 새 id
+    result = comments.insert_one(doc)                  
+
+    try:
+        index_post(doc) # 이 글의 chunk 다시 만들기
+    except Exception as e:
+        print("임베딩 실패:", e) 
+    
+    return {"_id": str(result.inserted_id)}             
