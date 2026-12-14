@@ -1,20 +1,29 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from app.db.client import posts, comments
 import json
 
 # 파일 열기 → JSON을 파이썬 리스트로
-with open("seed/posts.json", encoding="utf-8") as f:
-    docs = json.load(f)
+data = json.load(open("seed/posts.json", encoding="utf-8"))
 
-# 각 글에 작성 시각 붙이기
-now = datetime.now()
-# enumerate: 순번(i)과 글(d)을 함께 줌
-for i,d in enumerate(docs): 
-    d["created_at"] = now - timedelta(hours=len(docs)-i) # 글마다 1시간씩 차이 나게
-
-# 비우고 넣기 (몇 번 돌려도 결과가 같게)    
-
+posts.delete_many({})                                   # ① 글도 비우기 (멱등성)
 comments.delete_many({})
-posts.insert_many(docs)
 
-print(f"글 {posts.count_documents({})}개를 넣었어요")
+now = datetime.now(timezone.utc)
+post_docs, comment_lists = [], []
+for i, p in enumerate(data):
+    comment_lists.append(p.pop("comments", []))  # ② 꺼내면서 글에서 빼기
+    p["created_at"] = now - timedelta(hours=len(data) - i)   # 글마다 다른 시각
+    post_docs.append(p)
+
+result = posts.insert_many(post_docs)
+
+comment_docs = []
+for post_id, cs, p in zip(result.inserted_ids, comment_lists, post_docs):   # ③ 새 _id 목록
+    for j, c in enumerate(cs):
+        c["post_id"] = post_id                      # ④
+        c["created_at"] = p["created_at"] + timedelta(minutes=10 * (j + 1))  # 글보다 늦게
+        comment_docs.append(c)
+
+if comment_docs:
+    comments.insert_many(comment_docs)
+print(len(post_docs), "글,", len(comment_docs), "댓글")
