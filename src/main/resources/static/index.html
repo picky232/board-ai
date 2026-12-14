@@ -81,7 +81,18 @@
         input, textarea { width: 100%; padding: .6rem; border: 1px solid #bacabe; border-radius: .4rem; }
         textarea { resize: vertical; }
         .actions { margin-top: .2rem; }
-        @media (max-width: 560px) { main { margin-top: 1.75rem; } }
+        .assistant { margin-bottom: 1.25rem; padding: 1.15rem 1rem; }
+        .assistant h2 { font-size: 1.1rem; color: var(--green); }
+        #ask-form { grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; margin-top: .8rem; }
+        #ask-status:not(:empty) { margin-top: .85rem; }
+        #ask-result { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; }
+        #ask-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+        #ask-result h3 { margin-top: 1rem; font-size: .9rem; color: var(--muted); }
+        #ask-sources { display: grid; gap: .5rem; list-style: none; margin: .5rem 0 0; padding: 0; }
+        @media (max-width: 560px) {
+            main { margin-top: 1.75rem; }
+            #ask-form { grid-template-columns: minmax(0, 1fr); }
+        }
     </style>
 </head>
 <body>
@@ -90,6 +101,22 @@
         <h1>정글 게시판</h1>
         <button id="new-post" type="button" class="primary">글 작성</button>
     </header>
+
+    <section class="panel assistant" aria-labelledby="assistant-heading">
+        <h2 id="assistant-heading"><span aria-hidden="true">✦</span> AI 도우미</h2>
+        <form id="ask-form">
+            <input name="question" aria-label="질문" placeholder="게시글과 댓글에서 궁금한 내용을 물어보세요" required>
+            <button type="submit" class="primary">질문하기</button>
+        </form>
+        <p id="ask-status" class="status" role="status"></p>
+        <div aria-live="polite">
+            <div id="ask-result" hidden>
+                <p id="ask-answer"></p>
+                <h3>참고 게시글</h3>
+                <ul id="ask-sources"></ul>
+            </div>
+        </div>
+    </section>
 
     <section class="panel" aria-label="게시글 목록">
         <div class="toolbar">
@@ -167,6 +194,7 @@
     const detailStatus = byId("detail-status");
     const postStatus = byId("post-status");
     const commentStatus = byId("comment-status");
+    const askStatus = byId("ask-status");
     let selectedPostId;
     let listRequest;
     let detailRequest;
@@ -178,15 +206,19 @@
 
     async function request(method, path, { data, signal } = {}) {
         const options = { method, signal };
-        if (data) {
+        if (data instanceof URLSearchParams) {
+            options.body = data;
+        } else if (data) {
             options.headers = { "Content-Type": "application/json" };
             options.body = JSON.stringify(data);
         }
         const response = await fetch(path, options);
         if (!response.ok) {
-            throw new Error(`${method} ${path} 요청 실패 (HTTP ${response.status})`);
+            const error = new Error(`${method} ${path} 요청 실패 (HTTP ${response.status})`);
+            error.status = response.status;
+            throw error;
         }
-        if (method === "GET") return response.json();
+        if (response.headers.get("Content-Type")?.includes("application/json")) return response.json();
     }
 
     function displayDate(value) {
@@ -207,14 +239,18 @@
         }
     }
 
-    function postRow(post) {
-        const row = document.createElement("tr");
+    function postButton(id, label) {
         const title = document.createElement("button");
         title.type = "button";
         title.className = "title-button";
-        title.textContent = post.title;
-        title.addEventListener("click", () => openDetail(post.id));
-        row.insertCell().append(title);
+        title.textContent = label;
+        title.addEventListener("click", () => openDetail(id));
+        return title;
+    }
+
+    function postRow(post) {
+        const row = document.createElement("tr");
+        row.insertCell().append(postButton(post.id, post.title));
         row.insertCell().textContent = post.author;
         const tags = document.createElement("div");
         tags.className = "tags";
@@ -304,6 +340,53 @@
         const values = new FormData(form);
         return Object.fromEntries([...values].map(([key, value]) => [key, value.trim()]));
     }
+
+    byId("ask-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const submit = form.querySelector('[type="submit"]');
+        if (submit.disabled) return;
+
+        const input = form.elements.question;
+        const question = input.value.trim();
+        const result = byId("ask-result");
+        result.hidden = true;
+        if (!question) {
+            showStatus(askStatus, "질문을 입력해 주세요.", true);
+            input.focus();
+            return;
+        }
+
+        submit.disabled = true;
+        input.readOnly = true;
+        showStatus(askStatus, "관련 게시글을 찾아 답변을 작성하고 있어요…");
+        try {
+            const { answer, sources } = await request("POST", "/api/rag/ask", {
+                data: new URLSearchParams({ question })
+            });
+            if (!sources.length || !answer.trim()) {
+                showStatus(askStatus, answer.trim() || "게시판에서 답변 근거를 찾지 못했어요.");
+                return;
+            }
+
+            byId("ask-answer").textContent = answer;
+            byId("ask-sources").replaceChildren(...sources.map(({ postId, title }) => {
+                const item = document.createElement("li");
+                item.append(postButton(postId, `#${postId} · ${title}`));
+                return item;
+            }));
+            showStatus(askStatus, "");
+            result.hidden = false;
+        } catch (error) {
+            const message = error.status === 503
+                ? "OpenAI 인증 설정을 확인해 주세요. 서버에서 API 키를 사용할 수 없어요."
+                : "답변을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
+            showStatus(askStatus, message, true);
+        } finally {
+            input.readOnly = false;
+            submit.disabled = false;
+        }
+    });
 
     byId("post-form").addEventListener("submit", async (event) => {
         event.preventDefault();

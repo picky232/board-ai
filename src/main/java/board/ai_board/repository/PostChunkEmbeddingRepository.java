@@ -1,5 +1,7 @@
 package board.ai_board.repository;
 
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -10,8 +12,16 @@ import board.ai_board.entity.PostChunkEmbedding;
 public interface PostChunkEmbeddingRepository
         extends JpaRepository<PostChunkEmbedding, Long> {
 
-        // 해당 글의 저장된 청크를 교체
-        @Modifying
-        @Query("delete from PostChunkEmbedding c where c.postId = :postId")
-        void deleteChunks(@Param("postId") Long postId);
+    @Query("""
+            select p.post_id from Post p
+            where not exists (
+                select 1 from PostChunkEmbedding c where c.postId = p.post_id
+            )
+            order by p.post_id
+            """)
+    List<Long> findUnindexedPostIds();
+
+    @Modifying
+    @Query("delete from PostChunkEmbedding c where c.postId = :postId")
+    void deleteChunks(@Param("postId") Long postId);
 }

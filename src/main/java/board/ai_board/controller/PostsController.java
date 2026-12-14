@@ -7,10 +7,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import board.ai_board.dto.*;
 import board.ai_board.service.PostIndexService;
+import board.ai_board.service.PostSearchService;
+import board.ai_board.service.PostSearchService.AskResponse;
 import board.ai_board.service.PostService;
 import lombok.extern.slf4j.Slf4j;
 
@@ -20,10 +23,12 @@ import lombok.extern.slf4j.Slf4j;
 public class PostsController {
     private final PostService postService;
     private final PostIndexService postIndexService;
+    private final PostSearchService postSearchService;
 
-    public PostsController(PostService postService, PostIndexService postIndexService) {
+    public PostsController(PostService postService, PostIndexService postIndexService, PostSearchService postSearchService) {
         this.postService = postService;
         this.postIndexService = postIndexService;
+        this.postSearchService = postSearchService;
     }
 
     /* 게시글 목록 조회 */
@@ -63,5 +68,10 @@ public class PostsController {
         } catch (RuntimeException e) {
             log.warn("게시글 색인 실패");
         }
+    }
+
+    @PostMapping("/rag/ask")
+    public AskResponse ragAsk(@RequestParam("question") String question) {
+        return postSearchService.ask(question);
     }
 }
