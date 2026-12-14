@@ -9,10 +9,11 @@ class PostCreate(BaseModel): # import한 Pydantic 기본 클래스
     title: str
     content: str
     author: str
+    tags: list[str] = []
 
 class CommentCreate(BaseModel):
     author: str
-    comment: str
+    content: str
 
 router = APIRouter(prefix="/api/posts")   # 이 파일의 주소는 전부 /api/posts 시작
 
@@ -23,7 +24,7 @@ def list_posts():
     # -1 = 내림차순 = 최신이 먼저
     cursor = posts.find(
         {},                   
-        {"title": 1, "author": 1, "created_at": 1}
+        {"title": 1, "author": 1, "created_at": 1, "tags": 1}
     ).sort("created_at", -1)
 
     result = []
