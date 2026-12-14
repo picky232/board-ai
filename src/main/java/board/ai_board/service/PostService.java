@@ -1,5 +1,6 @@
 package board.ai_board.service;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -124,8 +125,24 @@ public class PostService {
 
         Comments comment = new Comments(request.body(), request.author(), post);
         commentRepository.save(comment);
-        
+
         CreatedResponse response = new CreatedResponse(comment.getId());
         return response;
+    }
+
+    @Transactional(readOnly = true)
+    public List<PostsViewResponse> searchPosts(String keyward, String tag, LocalDate startDate, LocalDate endDate) {
+        List<Post> posts = postRepository.searchPosts(
+                keyward, tag,
+                startDate == null ? null : startDate.atStartOfDay(),
+                endDate == null ? null : endDate.plusDays(1).atStartOfDay());
+        List<PostsViewResponse> responses = new ArrayList<>();
+
+        for (Post post : posts) {
+            responses.add(new PostsViewResponse(post.getPost_id(), post.getTitle(), post.getBody(), 
+            post.getAuthor(), postRepository.findTagNamesByPost(post), post.getCreatedAt()));
+        }
+
+        return responses;
     }
 }
