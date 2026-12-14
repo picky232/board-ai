@@ -6,3 +6,4 @@ db = client["board"]
 
 posts = db["posts"]
 comments = db["comments"]
+chunks = db["chunks"]
