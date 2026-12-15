@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>게시판 · 글 목록</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">정글 CS 스터디 게시판</a>
+      <nav class="site-nav">
+        <a href="index.html" class="active">글 목록</a>
+        <a href="write.html">글쓰기</a>
+        <a href="assistant.html">AI 도우미</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="page-head">
+      <h1>글 목록</h1>
+      <span id="summary" class="muted"></span>
+    </div>
+
+    <!-- 불러오는 중 / 빈 목록 / 에러 문구가 여기 나와요 -->
+    <div id="message" class="notice" hidden></div>
+
+    <ul id="post-list" class="post-list" hidden></ul>
+    <nav id="pager" class="pager" aria-label="페이지 이동"></nav>
+  </main>
+
+  <script src="api.js"></script>
+  <script>
+    // 글 목록 화면이에요. api-design §1 GET /api/posts?page=&size= 를 불러요.
+    // 지금 보는 페이지 번호는 주소의 ?page= 에 둬요. 그래서 새로고침이나 뒤로가기를 해도 같은 페이지가 나와요.
+
+    const PAGE_SIZE = 10; // 한 페이지에 보여 줄 글 수 (서버 기본값은 20이지만, 페이지 넘김이 보이게 10으로 보내요)
+
+    const messageBox = document.getElementById("message");
+    const listEl = document.getElementById("post-list");
+    const pagerEl = document.getElementById("pager");
+    const summaryEl = document.getElementById("summary");
+
+    // 주소에서 페이지 번호를 읽어요. 숫자가 아니거나 1보다 작으면 1페이지로 봐요.
+    function readPageFromUrl() {
+      const page = parseInt(new URLSearchParams(location.search).get("page"), 10);
+      return Number.isInteger(page) && page >= 1 ? page : 1;
+    }
+
+    // 글 하나 → 목록의 한 줄. 줄 전체가 상세 화면 링크예요.
+    function renderRow(post) {
+      const li = document.createElement("li");
+      const link = makeEl("a", "post-row");
+      link.href = `post.html?id=${encodeURIComponent(post.id)}`;
+
+      link.append(makeEl("div", "post-title", post.title));
+
+      const meta = makeEl("div", "post-meta");
+      meta.append(
+        makeEl("span", null, post.author),
+        makeEl("span", null, formatDate(post.created_at)),
+        makeEl("span", null, `조회 ${post.view_count}`),
+        makeEl("span", null, `댓글 ${post.comment_count}`)
+      );
+      link.append(meta);
+
+      if (post.tags && post.tags.length > 0) link.append(renderTags(post.tags));
+
+      li.append(link);
+      return li;
+    }
+
+    // 페이지 번호 줄: 이전 · 1 2 3 · 다음
+    // 글이 30~40개라 페이지 수가 적어서 번호를 전부 보여 줘요.
+    function renderPager(page, totalPages) {
+      pagerEl.replaceChildren();
+      if (totalPages <= 1) return;
+
+      // 갈 수 있으면 링크, 못 가면 회색 글자
+      function pageLink(label, target, enabled, isCurrent) {
+        if (isCurrent) return makeEl("span", "current", label);
+        if (!enabled) return makeEl("span", "disabled", label);
+        const a = makeEl("a", null, label);
+        a.href = `?page=${target}`;
+        return a;
+      }
+
+      // ?page=99 처럼 끝을 넘어간 경우 "이전"은 마지막 페이지로 보내요.
+      pagerEl.append(pageLink("이전", Math.min(page - 1, totalPages), page > 1, false));
+      for (let p = 1; p <= totalPages; p++) {
+        pagerEl.append(pageLink(String(p), p, true, p === page));
+      }
+      pagerEl.append(pageLink("다음", page + 1, page < totalPages, false));
+    }
+
+    async function loadPage() {
+      const page = readPageFromUrl();
+      showMessage(messageBox, "글 목록을 불러오는 중이에요…");
+
+      try {
+        const data = await fetchPosts(page, PAGE_SIZE);
+        const totalPages = Math.max(1, Math.ceil(data.total / data.size));
+        summaryEl.textContent = `전체 ${data.total}개 · ${data.page} / ${totalPages} 페이지`;
+
+        listEl.replaceChildren(...data.items.map(renderRow));
+        listEl.hidden = data.items.length === 0;
+
+        if (data.total === 0) {
+          showMessage(messageBox, "아직 글이 없어요. 첫 글을 써 보세요.");
+        } else if (data.items.length === 0) {
+          // 글은 있는데 이 페이지가 끝 페이지를 넘어간 경우예요 (예: ?page=99)
+          showMessage(messageBox, "이 페이지에는 글이 없어요. 아래 번호로 다른 페이지로 가 보세요.");
+        } else {
+          hideMessage(messageBox);
+        }
+        renderPager(data.page, totalPages);
+      } catch (err) {
+        // ApiError의 message가 서버 문구(§5) 또는 네트워크 실패 문구예요.
+        listEl.hidden = true;
+        showMessage(messageBox, err.message, "error");
+      }
+    }
+
+    loadPage();
+  </script>
+</body>
+</html>

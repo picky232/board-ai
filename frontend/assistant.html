@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>게시판 · AI 도우미</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">정글 CS 스터디 게시판</a>
+      <nav class="site-nav">
+        <a href="index.html">글 목록</a>
+        <a href="write.html">글쓰기</a>
+        <a href="assistant.html" class="active">AI 도우미</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="page-head">
+      <h1>AI 도우미</h1>
+    </div>
+    <p class="muted">게시판 글을 근거로 질문에 답해 주는 화면이에요. 답변 아래에 참고한 글 목록이 함께 나와요.</p>
+
+    <form id="ask-form" class="card" novalidate>
+      <div class="form-row">
+        <label for="question">질문</label>
+        <textarea id="question" rows="3" placeholder="예: 스레드 동기화를 다룬 글이 있나요?"></textarea>
+      </div>
+      <div id="message" class="notice" hidden></div>
+      <div class="form-actions">
+        <button type="submit" class="primary" id="ask-button">질문하기</button>
+      </div>
+    </form>
+
+    <h2>답변</h2>
+    <!-- answer-box는 줄바꿈을 그대로 보여 주는(pre-wrap) 칸이라, 태그 사이에 줄바꿈·들여쓰기를 넣지 않았어요. -->
+    <div id="answer" class="card answer-box"><span class="muted">질문을 보내면 여기에 답변이 나와요.</span></div>
+
+    <h2>참고한 글</h2>
+    <div class="card">
+      <!-- 참고한 글마다 <li><a href="post.html?id=...">제목</a></li> 한 줄씩 들어갈 자리예요. -->
+      <ol id="references" class="ref-list"></ol>
+      <p id="no-references" class="muted">답변에 쓰인 글의 id와 제목이 여기에 나와요.</p>
+    </div>
+  </main>
+
+  <script src="api.js"></script>
+  <script>
+    // AI 도우미 화면이에요. 질문을 POST /api/rag/ask (api-design §8)로 보내고,
+    // 답변 글자는 #answer 에, 참고한 글(id, 제목)은 #references 에 post.html?id= 링크로 넣어요.
+
+    const form = document.getElementById("ask-form");
+    const questionInput = document.getElementById("question");
+    const askButton = document.getElementById("ask-button");
+    const messageBox = document.getElementById("message");
+    const answerBox = document.getElementById("answer");
+    const referenceList = document.getElementById("references");
+    const noReferences = document.getElementById("no-references");
+
+    function renderReferences(references) {
+      referenceList.replaceChildren();
+      (references || []).forEach((ref) => {
+        const item = makeEl("li");
+        const link = makeEl("a", null, ref.title);
+        link.href = `post.html?id=${encodeURIComponent(ref.id)}`;
+        item.append(link);
+        referenceList.append(item);
+      });
+      noReferences.hidden = referenceList.children.length > 0;
+      noReferences.textContent = "참고한 글이 없어요.";
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault(); // 폼 기본 동작(페이지 새로고침)을 막아요.
+      hideMessage(messageBox);
+
+      const question = questionInput.value.trim();
+      if (!question) {
+        // 빈 질문으로 Gemini를 부르지 않도록 화면에서 먼저 막아요.
+        showMessage(messageBox, "질문을 입력해 주세요.", "error");
+        return;
+      }
+
+      askButton.disabled = true; // 답변을 기다리는 동안 같은 질문이 두 번 가는 걸 막아요.
+      answerBox.replaceChildren(makeEl("span", "muted", "답변을 만드는 중이에요…"));
+      // 이전 질문의 참고 글이 새 답변(또는 실패) 옆에 남지 않게 먼저 비워요.
+      referenceList.replaceChildren();
+      noReferences.textContent = "답변에 쓰인 글의 id와 제목이 여기에 나와요.";
+      noReferences.hidden = false;
+      try {
+        const result = await askRag(question);
+        answerBox.textContent = result.answer;
+        renderReferences(result.references);
+      } catch (err) {
+        answerBox.replaceChildren(makeEl("span", "muted", "답변을 받지 못했어요."));
+        showMessage(messageBox, err.message, "error");
+      } finally {
+        askButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

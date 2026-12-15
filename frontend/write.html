@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>게시판 · 글쓰기</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">정글 CS 스터디 게시판</a>
+      <nav class="site-nav">
+        <a href="index.html">글 목록</a>
+        <a href="write.html" class="active">글쓰기</a>
+        <a href="assistant.html">AI 도우미</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <h1>글쓰기</h1>
+
+    <!-- novalidate: 브라우저가 빈 칸을 미리 막지 않게 해요. 빈 값 검사는 서버(§3, 400 VALIDATION_ERROR)가 해요. -->
+    <form id="write-form" class="card" novalidate>
+      <div class="form-row">
+        <label for="title">제목</label>
+        <input type="text" id="title" placeholder="예: TCP 3-way handshake에서 SYN 패킷이 사라지면?" maxlength="200">
+      </div>
+      <div class="form-row">
+        <label for="author">작성자</label>
+        <input type="text" id="author" placeholder="예: student07" maxlength="40">
+      </div>
+      <div class="form-row">
+        <label for="tags">태그 <span class="muted">(쉼표로 구분, 비워도 돼요)</span></label>
+        <input type="text" id="tags" placeholder="예: network, TCP, handshake">
+      </div>
+      <div class="form-row">
+        <label for="body">본문</label>
+        <textarea id="body" rows="12" placeholder="궁금한 점이나 정리한 내용을 적어 주세요"></textarea>
+      </div>
+
+      <div id="message" class="notice" hidden></div>
+
+      <div class="form-actions">
+        <button type="submit" class="primary" id="submit-button">저장</button>
+        <!-- TODO(Day 5): "AI로 점검" 버튼 (과제 통합 시나리오). Agent가 비슷한 글·중복 가능성·추천 제목/태그를 알려 줘요.
+             /api/agent/run 요청·응답 모양을 api-design.md에 정한 뒤 disabled를 풀고 연결해요. -->
+        <button type="button" id="check-button" disabled>AI로 점검</button>
+        <span class="badge">준비 중 (Day 5)</span>
+      </div>
+    </form>
+  </main>
+
+  <script src="api.js"></script>
+  <script>
+    // 글쓰기 화면이에요. api-design §3 POST /api/posts 로 { title, body, author, tags }를 보내요.
+    // 성공(201)하면 응답으로 온 새 글의 id로 상세 화면에 가요.
+
+    const form = document.getElementById("write-form");
+    const titleInput = document.getElementById("title");
+    const authorInput = document.getElementById("author");
+    const tagsInput = document.getElementById("tags");
+    const bodyInput = document.getElementById("body");
+    const submitButton = document.getElementById("submit-button");
+    const messageBox = document.getElementById("message");
+
+    // "network, TCP , ,handshake" → ["network", "TCP", "handshake"]
+    // 쉼표로 자르고, 앞뒤 공백을 지우고, 빈 칸과 중복은 빼요. 아무것도 없으면 [] 예요 (§3: 비워도 됨).
+    function parseTags(text) {
+      const tags = text.split(",").map((t) => t.trim()).filter((t) => t !== "");
+      return [...new Set(tags)];
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault(); // 폼 기본 동작(페이지 새로고침)을 막아요.
+      hideMessage(messageBox);
+
+      const post = {
+        title: titleInput.value.trim(),
+        body: bodyInput.value.trim(),
+        author: authorInput.value.trim(),
+        tags: parseTags(tagsInput.value),
+      };
+
+      submitButton.disabled = true; // 두 번 눌러서 같은 글이 두 개 생기는 걸 막아요.
+      try {
+        const created = await createPost(post);
+        // 상세 화면으로 이동해요. (상세를 열면 조회수가 1 오르므로 새 글은 "조회 1"로 보여요)
+        location.href = `post.html?id=${encodeURIComponent(created.id)}`;
+      } catch (err) {
+        // 400이면 서버 문구(어느 칸이 문제인지), 그 밖에는 서버 문구나 네트워크 실패 문구예요.
+        showMessage(messageBox, err.message, "error");
+        submitButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

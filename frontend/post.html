@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>게시판 · 글 보기</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="inner">
+      <a class="brand" href="index.html">정글 CS 스터디 게시판</a>
+      <nav class="site-nav">
+        <a href="index.html">글 목록</a>
+        <a href="write.html">글쓰기</a>
+        <a href="assistant.html">AI 도우미</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- 불러오는 중 / 없는 글 / 에러 문구가 여기 나와요 -->
+    <div id="message" class="notice" hidden></div>
+
+    <!-- 글을 다 불러온 뒤에만 보여요 -->
+    <div id="post-view" hidden>
+      <article class="card">
+        <h1 id="post-title"></h1>
+        <div class="post-meta">
+          <span id="post-author"></span>
+          <span id="post-date"></span>
+          <span id="post-views"></span>
+          <span id="post-comment-count"></span>
+        </div>
+        <div id="post-tags"></div>
+        <p id="post-body" class="post-body"></p>
+
+        <div class="post-actions">
+          <!-- TODO(RAG/MCP 이후): "AI 요약"이 부를 API는 api-design.md에서 아직 정하지 않았어요 (열린 항목).
+               정해지면 disabled를 풀고 클릭 처리를 붙여요. -->
+          <button type="button" id="summary-button" disabled>AI 요약</button>
+          <span class="badge">준비 중</span>
+        </div>
+      </article>
+
+      <h2 id="comments-heading">댓글</h2>
+      <p id="no-comments" class="muted" hidden>아직 댓글이 없어요.</p>
+      <ul id="comment-list" class="comment-list"></ul>
+
+      <form id="comment-form" class="card" novalidate>
+        <div class="form-row">
+          <label for="comment-author">작성자</label>
+          <input type="text" id="comment-author" placeholder="예: student07" maxlength="40">
+        </div>
+        <div class="form-row">
+          <label for="comment-body">댓글</label>
+          <textarea id="comment-body" rows="3" placeholder="댓글을 입력해 주세요"></textarea>
+        </div>
+        <div id="comment-message" class="notice" hidden></div>
+        <div class="form-actions">
+          <button type="submit" class="primary" id="comment-submit">댓글 등록</button>
+        </div>
+      </form>
+    </div>
+
+    <p><a href="index.html">← 목록으로</a></p>
+  </main>
+
+  <script src="api.js"></script>
+  <script>
+    // 글 상세 화면이에요. 주소의 ?id= 로 글을 정해요.
+    // - api-design §2 GET /api/posts/<id> : 부를 때마다 조회수가 1 오르니까, 화면을 열 때 딱 한 번만 불러요.
+    // - api-design §4 POST /api/posts/<id>/comments : 응답(새 댓글 하나)을 목록 끝에 붙이고 댓글 수를 1 올려요.
+    //   글 전체를 다시 불러오지 않아요 (다시 부르면 조회수도 또 올라가요).
+
+    const postId = new URLSearchParams(location.search).get("id");
+
+    const messageBox = document.getElementById("message");
+    const postView = document.getElementById("post-view");
+    const commentList = document.getElementById("comment-list");
+    const noComments = document.getElementById("no-comments");
+    const commentForm = document.getElementById("comment-form");
+    const commentAuthor = document.getElementById("comment-author");
+    const commentBody = document.getElementById("comment-body");
+    const commentSubmit = document.getElementById("comment-submit");
+    const commentMessage = document.getElementById("comment-message");
+
+    let commentCount = 0; // 화면에 보이는 댓글 수 (서버 comment_count에서 시작)
+
+    // 댓글 수를 두 군데(글 정보 줄, 댓글 제목)에 똑같이 보여 줘요.
+    function updateCommentCount() {
+      document.getElementById("post-comment-count").textContent = `댓글 ${commentCount}`;
+      document.getElementById("comments-heading").textContent = `댓글 ${commentCount}개`;
+      noComments.hidden = commentList.children.length > 0;
+    }
+
+    // 댓글 하나 → <li>
+    function renderComment(comment) {
+      const li = makeEl("li", "comment");
+      const head = makeEl("div", "comment-head");
+      head.append(makeEl("strong", null, comment.author), makeEl("span", null, formatDate(comment.created_at)));
+      li.append(head, makeEl("p", "comment-body", comment.body));
+      return li;
+    }
+
+    function renderPost(post) {
+      document.title = `게시판 · ${post.title}`;
+      document.getElementById("post-title").textContent = post.title;
+      document.getElementById("post-author").textContent = post.author;
+      document.getElementById("post-date").textContent = formatDate(post.created_at);
+      document.getElementById("post-views").textContent = `조회 ${post.view_count}`;
+      document.getElementById("post-tags").replaceChildren(renderTags(post.tags));
+      document.getElementById("post-body").textContent = post.body;
+
+      commentList.replaceChildren(...(post.comments || []).map(renderComment));
+      commentCount = post.comment_count;
+      updateCommentCount();
+
+      hideMessage(messageBox);
+      postView.hidden = false;
+    }
+
+    // 없는 글(404)이거나 주소에 id가 없을 때 보여 주는 상태예요.
+    function showNotFound() {
+      document.title = "게시판 · 없는 글";
+      postView.hidden = true;
+      showMessage(messageBox, "없는 글이에요. 삭제됐거나 주소가 잘못됐을 수 있어요.", "error");
+    }
+
+    async function loadPost() {
+      if (!postId) {
+        showNotFound(); // id가 없으면 서버에 묻지 않아요.
+        return;
+      }
+      showMessage(messageBox, "글을 불러오는 중이에요…");
+      try {
+        const post = await fetchPost(postId);
+        renderPost(post);
+      } catch (err) {
+        if (err.status === 404) {
+          showNotFound();
+        } else {
+          showMessage(messageBox, err.message, "error"); // 400/500 문구 또는 네트워크 실패 문구
+        }
+      }
+    }
+
+    commentForm.addEventListener("submit", async (event) => {
+      event.preventDefault(); // 폼 기본 동작(페이지 새로고침)을 막아요.
+      hideMessage(commentMessage);
+
+      // 빈 값 검사는 서버가 해요 (§4: author, body 필수). 서버가 400을 주면 그 문구를 그대로 보여 줘요.
+      const comment = {
+        author: commentAuthor.value.trim(),
+        body: commentBody.value.trim(),
+      };
+
+      commentSubmit.disabled = true; // 두 번 눌러서 댓글이 두 개 생기는 걸 막아요.
+      try {
+        const created = await createComment(postId, comment);
+        commentList.append(renderComment(created));
+        commentCount += 1;
+        updateCommentCount();
+        commentBody.value = ""; // 작성자 칸은 다음 댓글을 위해 그대로 둬요.
+      } catch (err) {
+        showMessage(commentMessage, err.message, "error");
+      } finally {
+        commentSubmit.disabled = false;
+      }
+    });
+
+    loadPost();
+  </script>
+</body>
+</html>
