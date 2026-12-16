@@ -8,17 +8,17 @@
   svg { display: block; margin: 14px auto 0; }
 </style></head>
 <body>
-  <h1>HNSW: 그래프를 따라가며 일부만 비교하는 인덱스</h1>
+  <h1>HNSW: 비슷한 벡터끼리 연결해 두고 따라가며 찾는다</h1>
   <div class="cols">
     <div class="panel exact">
       <h2 class="c-exact">HNSW 안 씀 (정확 검색)</h2>
       <svg id="exact" width="600" height="340" viewBox="0 0 600 380"></svg>
-      <p>질문과 모든 벡터의 거리를 계산<br>항상 정확 · 벡터가 많으면 느림</p>
+      <p>질문을 모든 벡터와 하나하나 비교<br>항상 정확 · 벡터가 많으면 느림</p>
     </div>
     <div class="panel ann">
       <h2 class="c-ann">HNSW 씀</h2>
       <svg id="hnsw" width="600" height="340" viewBox="0 0 600 380"></svg>
-      <p>위층에서 크게, 아래층에서 촘촘히 이동하며 계산<br>빠름 · 가끔 가장 가까운 벡터를 놓침</p>
+      <p>미리 연결해 둔 비슷한 벡터를 따라 옮겨 가며 일부만 비교<br>빠름 · 가끔 가장 가까운 벡터를 놓침</p>
     </div>
   </div>
 <script>
