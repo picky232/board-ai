@@ -87,6 +87,13 @@
         #ask-status:not(:empty) { margin-top: .85rem; }
         .ai-result { display: grid; gap: .65rem; margin-top: .85rem; padding: 1rem;
             background: #f4f8f4; border-radius: .6rem; overflow-wrap: anywhere; line-height: 1.6; }
+        .trace { margin-top: .75rem; font-size: .9rem; }
+        .trace summary { cursor: pointer; font-weight: 600; }
+        .trace ol { padding-left: 1.5rem; margin: .5rem 0; }
+        .trace li { padding: .25rem 0; overflow-wrap: anywhere; }
+        .trace small { display: block; color: var(--muted); }
+        .trace b { color: var(--green); }
+        .trace b.warn { color: #984308; }
         .ai-result p { white-space: pre-wrap; }
         .ai-result h3 { font-size: .88rem; color: var(--muted); }
         .ai-result .title-button { background: transparent; }
@@ -219,7 +226,7 @@
         target.dataset.error = isError;
     }
 
-    async function request(method, path, { data, signal } = {}) {
+    async function request(method, path, { data, signal, runId } = {}) {
         const options = { method, signal };
         if (data instanceof URLSearchParams) {
             options.body = data;
@@ -227,6 +234,7 @@
             options.headers = { "Content-Type": "application/json" };
             options.body = JSON.stringify(data);
         }
+        if (runId) options.headers["X-Run-Id"] = runId;
         const response = await fetch(path, options);
         if (!response.ok) {
             const error = new Error(`${method} ${path} 요청 실패 (HTTP ${response.status})`);
@@ -343,13 +351,14 @@
         }
     }
 
-    function openDetail(id) {
+    async function openDetail(id, comment = false) {
         selectedPostId = id;
         byId("detail-content").hidden = true;
         byId("comment-form").reset();
         showStatus(commentStatus, "");
         detail.showModal();
-        loadDetail(id);
+        await loadDetail(id);
+        if (comment && detail.open && selectedPostId === id) byId("comment-form").elements.body.focus();
     }
 
     function formValues(form) {
@@ -364,6 +373,7 @@
     // 각 화면의 요청을 따로 관리해 이전 글이나 수정 전 초안의 결과가 표시되지 않게 한다.
     function clearAi(area) {
         pending.get(area)?.abort();
+        byId(area + "-trace")?.remove();
         byId(area + "-result").hidden = true;
         showStatus(byId(area + "-status"), "");
     }
@@ -416,14 +426,70 @@
         const refs = data.references ?? data.sources ?? [];
         if (refs.length) {
             add("h3", "참고 게시글");
-            for (const { postId, title } of refs) {
+            for (const { postId, title, score } of refs) {
                 const label = "#" + postId + " · " + title;
                 if (area === "summary" && postId === selectedPostId) add("span", label);
                 else box.append(postButton(postId, label));
+                if (area === "review") {
+                    if (Number.isFinite(score)) add("span", "코사인 유사도 " + score.toFixed(4), "status");
+                    const comment = add("button", "댓글 작성하기");
+                    comment.type = "button";
+                    comment.onclick = () => openDetail(postId, true);
+                }
             }
         }
         if (data.usedTools?.length) add("div", "사용한 도구 · " + data.usedTools.join(" → "), "status");
         box.hidden = false;
+    }
+
+    // 완료된 MCP 호출만 표시한다. 응답이 끝나면 마지막 기록까지 한 번 더 조회한다.
+    function followRun(area, status, signal) {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        const runId = Array.from(bytes, (n, i) =>
+            ([4, 6, 8, 10].includes(i) ? "-" : "") + n.toString(16).padStart(2, "0")).join("");
+        const names = { search_posts: "게시글 검색", get_post: "게시글 상세 조회",
+            detect_duplicate: "중복 검사", suggest_tags: "태그 추천", summarize_thread: "본문·댓글 요약" };
+        const labels = { SUCCESS: "성공", FAILED: "실패", BLOCKED: "차단" };
+        const panel = document.createElement("details");
+        panel.id = area + "-trace";
+        panel.className = "trace";
+        panel.open = true;
+        const heading = document.createElement("summary");
+        const list = document.createElement("ol");
+        panel.append(heading, list);
+        status.after(panel);
+        let done = false, timer;
+        heading.textContent = "AI 실행 기록 · 첫 도구 결과 대기 중";
+        async function refresh(final = false) {
+            if (signal.aborted || !panel.isConnected) return;
+            try {
+                const steps = await request("GET", "/api/agent/runs/" + runId + "/steps", { signal });
+                if (signal.aborted || (done && !final)) return;
+                heading.textContent = "AI 실행 기록 · " + steps.length + "단계" + (final ? "" : " · 진행 중");
+                list.replaceChildren(...steps.map(step => {
+                    const row = document.createElement("li");
+                    row.value = step.step;
+                    const state = document.createElement("b");
+                    state.textContent = labels[step.status] ?? step.status;
+                    if (step.status !== "SUCCESS") state.className = "warn";
+                    const meta = document.createElement("small");
+                    meta.textContent = step.toolName + " · " + step.durationMs + " ms";
+                    row.append((names[step.toolName] ?? "도구 호출") + " · ", state, meta);
+                    return row;
+                }));
+            } catch {
+                if (final) heading.textContent = "AI 실행 기록 · 조회하지 못했어요";
+            }
+            if (!done && !signal.aborted) timer = setTimeout(refresh, 1000);
+        }
+        timer = setTimeout(refresh, 700);
+        return { runId, finish() {
+            done = true;
+            clearTimeout(timer);
+            refresh(true);
+        }};
     }
 
     async function runAi(area, button, data, rag = false) {
@@ -431,13 +497,15 @@
         const controller = new AbortController();
         pending.set(area, controller);
         const status = byId(area + "-status");
+        const trace = rag ? null : followRun(area, status, controller.signal);
         button.disabled = true;
         showStatus(status, { ask: "답변을 작성하고 있어요…", review: "비슷한 글과 추천 태그를 확인하고 있어요…",
             summary: "본문과 댓글을 요약하고 있어요…" }[area]);
         try {
-            const response = await request("POST", rag ? "/api/rag/ask" : "/api/agent/run", {
+            const path = area === "review" ? "/api/agent/review" : rag ? "/api/rag/ask" : "/api/agent/run";
+            const response = await request("POST", path, {
                 data: rag ? new URLSearchParams({ question: data.message }) : data,
-                signal: controller.signal
+                runId: trace?.runId, signal: controller.signal
             });
             if (controller.signal.aborted) return;
             if (!response?.answer?.trim()) throw new Error("Empty answer");
@@ -448,6 +516,7 @@
                 ? "AI 서비스에 연결할 수 없어요. 서버 설정을 확인해 주세요."
                 : "AI 응답을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", true);
         } finally {
+            trace?.finish();
             if (pending.get(area) === controller) {
                 pending.delete(area);
                 button.disabled = false;
@@ -474,11 +543,7 @@
     byId("review").onclick = event => {
         const { title, body } = formValues(draft);
         if (!body) return showStatus(byId("review-status"), "먼저 본문을 입력해 주세요.", true);
-        runAi("review", event.currentTarget, {
-            title: title || body.slice(0, 50),
-            body,
-            message: "작성 전 중복을 검사하고 유사 글이 있으면 상세 조회해 주세요. 새 글 또는 기존 글 댓글 중 하나를 권하고 개선한 제목과 태그, 참고 글을 제시해 주세요."
-        });
+        runAi("review", event.currentTarget, { title, body });
     };
     draft.oninput = event => {
         if (["title", "body"].includes(event.target.name)) clearAi("review");

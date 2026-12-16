@@ -102,6 +102,7 @@ public class AgentService {
                 - 글 작성 전 점검은 중복 검사 후 관련 글 상세 조회, 태그 추천 순으로 진행하세요.
                 - references에는 도구 결과에서 확인한 게시글만 포함하세요.
                 - 중복 검사 미실행 시 possibleDuplicate는 null, 추천 제목이 없으면 null, 목록이 없으면 []로 답하세요.
+                - 추천 제목은 공백 포함 30자 이내로 간결하게 쓰고 최대 50자를 넘지 마세요.
                 - 한국어로 답변하세요.
                 """;
 
@@ -187,12 +188,16 @@ public class AgentService {
     private record ToolCallKey(String name, Map<String, Object> arguments) {}
 
     public AgentResponse run(AgentRequest request) {
+        return run(request, UUID.randomUUID());
+    }
+
+    public AgentResponse run(AgentRequest request, UUID executionId) {
         if (request == null || request.message() == null || request.message().isBlank()) {
             throw new IllegalArgumentException("요청 내용을 입력하세요.");
         }
 
         // 1. 요청마다 새 기록을 만든다. 작성 중인 제목, 본문, 게시글 ID도 함께 전달한다.
-        String runId = UUID.randomUUID().toString();
+        String runId = executionId.toString();
         List<Map<String, Object>> history = new ArrayList<>();
         history.add(Map.of("role", "user", "content", objectMapper.writeValueAsString(request)));
         var tools = convertTools();
@@ -301,7 +306,7 @@ public class AgentService {
             answer += "\n\n실패한 호출\n" + String.join("\n", failures);
         }
         return new AgentResponse(result.requestType(), answer, result.possibleDuplicate(),
-                result.suggestedTitle(), result.suggestedTag(), result.references(), List.copyOf(usedTools));
+                AiService.limitTitle(result.suggestedTitle()), result.suggestedTag(), result.references(), List.copyOf(usedTools));
     }
 
     // usedTools는 서버가 채우므로 모델에게 요청하지 않는다.
