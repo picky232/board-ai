@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><script src="chart.js"></script>
+<style> svg { margin-top: 14px; } </style></head>
+<body>
+  <h1>벡터가 많을수록 HNSW가 빨라지지만, 결과는 덜 맞는다</h1>
+  <svg id="c" width="1424" height="700"></svg>
+<script>
+const svg = document.getElementById('c');
+const L = 150, R = 1220, T = 20, B = 520;
+const x = scale(20, 300000, L, R, true), y = scale(0.1, 2000, B, T, true);
+[0.1, 1, 10, 100, 1000].forEach(v => { el(svg, 'line', { x1: L, x2: R, y1: y(v), y2: y(v), stroke: '#eceef2' }); text(svg, L - 16, y(v) + 8, (v >= 1000 ? '1,000' : String(v)) + 'ms', 22, { anchor: 'end', fill: '#9aa1ad' }); });
+el(svg, 'line', { x1: L, x2: R, y1: B, y2: B, stroke: '#9aa1ad', 'stroke-width': 2 });
+// 질문 응답 시간(중앙값 2.8초)의 1%
+line(svg, [[L, y(28)], [R, y(28)]], '#9aa1ad', 2, '10 8');
+text(svg, R, y(28) - 12, '질문 응답 2.8초의 1%', 24, { anchor: 'end', weight: 800 });
+const N = [1000, 10000, 50000, 100000, 200000];
+const exact = [1.90, 25.48, 220.65, 478.12, 623.15], hnsw = [0.22, 0.78, 4.06, 7.76, 12.20];
+line(svg, N.map((n, i) => [x(n), y(exact[i])]), '#e8833a', 7);
+line(svg, N.map((n, i) => [x(n), y(hnsw[i])]), '#3b78c3', 7);
+N.forEach((n, i) => {
+  dot(svg, x(n), y(exact[i]), '#e8833a', 12); text(svg, x(n), y(exact[i]) - 24, Math.round(exact[i]) + 'ms', 26, { anchor: 'middle', weight: 800, fill: '#c2621d' });
+  dot(svg, x(n), y(hnsw[i]), '#3b78c3', 12); text(svg, x(n), y(hnsw[i]) + 44, (Math.round(hnsw[i] * 10) / 10) + 'ms', 26, { anchor: 'middle', weight: 800, fill: '#2b5c99' });
+});
+text(svg, x(200000) + 26, y(623.15) + 10, 'HNSW 안 씀', 30, { weight: 800, fill: '#c2621d' });
+text(svg, x(200000) + 26, y(12.2) + 10, 'HNSW 씀', 30, { weight: 800, fill: '#2b5c99' });
+el(svg, 'text', { x: x(41), y: y(0.3) + 16, 'font-size': 52, 'text-anchor': 'middle', fill: '#1f2430' }, '★');
+text(svg, x(41) + 36, y(0.3) + 10, '우리 게시판 41개', 24, { weight: 800 });
+// 아래 줄: 벡터 수, 정확 검색과 일치하는 비율
+const rows = [['벡터 수', ['1천', '1만', '5만', '10만', '20만'], '#1f2430'], ['안 썼을 때와 일치', ['98%', '93%', '77%', '78%', '69%'], '#2b5c99']];
+rows.forEach(([h, vals, c], r) => {
+  const yy = B + 60 + r * 66;
+  if (r > 0) el(svg, 'line', { x1: 0, x2: R + 120, y1: yy - 38, y2: yy - 38, stroke: '#eceef2' });
+  text(svg, 0, yy, h, 26, { weight: 800 });
+  vals.forEach((v, i) => text(svg, x(N[i]), yy, v, 26, { anchor: 'middle', weight: 800, fill: c }));
+});
+</script>
+</body></html>

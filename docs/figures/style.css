@@ -1,0 +1,45 @@
+/* 발표 그림 공통 스타일. 1600x900(16:9)으로 캡처한다. */
+:root {
+  --ink: #1f2430;
+  --sub: #5b6272;
+  --line: #d9dde5;
+  --bg-soft: #f5f6f8;
+  --exact: #e8833a;
+  --exact-bg: #fdebdc;
+  --ann: #3b78c3;
+  --ann-bg: #dde9f8;
+  --kw: #b8901a;
+  --kw-bg: #fbf0cf;
+  --ok: #2f8a52;
+  --ok-bg: #dff3e6;
+  --no: #b84a4a;
+  --no-bg: #f8e1e1;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1600px; height: 900px; background: #fff; }
+body {
+  font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+  color: var(--ink);
+  padding: 64px 88px;
+  display: flex;
+  flex-direction: column;
+  word-break: keep-all;
+}
+h1 { font-size: 58px; font-weight: 800; letter-spacing: -1px; }
+.stage { flex: 1; display: flex; align-items: center; justify-content: center; gap: 36px; }
+.box { border: 3px solid var(--line); border-radius: 22px; background: var(--bg-soft); display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 800; }
+.sub { color: var(--sub); font-weight: 600; }
+.lead { font-size: 24px; color: var(--sub); margin-top: 10px; }
+.foot { font-size: 20px; color: var(--sub); margin-top: auto; }
+.tag { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 18px; font-weight: 700; }
+.exact { background: var(--exact-bg); border-color: var(--exact) !important; }
+.ann { background: var(--ann-bg); border-color: var(--ann) !important; }
+.kw { background: var(--kw-bg); border-color: var(--kw) !important; }
+.ok { background: var(--ok-bg); border-color: var(--ok) !important; }
+.no { background: var(--no-bg); border-color: var(--no) !important; }
+.arrow { font-size: 48px; color: #9aa1ad; flex: none; }
+code { font-family: "SF Mono", Menlo, monospace; font-size: 0.9em; }
+/* 구체 수치용 공통 요소 */
+.pill { display: inline-block; padding: 6px 18px; border-radius: 999px; font-size: 24px; font-weight: 800; background: var(--bg-soft); color: var(--sub); }
+.num { font-weight: 800; }
+.c-exact { color: #c2621d; } .c-ann { color: #2b5c99; } .c-ok { color: var(--ok); } .c-no { color: var(--no); }

@@ -1,0 +1,7 @@
+N|색인초|색인MB|표MB|정확ms(ef40)|HNSWms(ef40)|recall40|정확ms(ef100)|HNSWms(ef100)|recall100|1등일치(ef40)|10번째거리차|DB기본선택
+NOTICE:  index "items_hnsw" does not exist, skipping
+200000|252.8|1562|1591|623.15|12.20|0.686|581.74|25.69|0.792|0.740|0.0031|->  Index Scan using items_hnsw on items  
+100000|105.4|781|803|478.12|7.76|0.778|467.37|11.61|0.837|0.820|0.0050|->  Index Scan using items_hnsw on items  
+50000|39.4|390|410|220.65|4.06|0.772|227.90|5.73|0.830|0.790|0.0104|->  Index Scan using items_hnsw on items  
+10000|4.6|78|95|25.48|0.78|0.931|25.68|1.33|0.933|0.920|0.0016|->  Index Scan using items_hnsw on items  
+1000|0.5|7|25|1.90|0.22|0.984|1.95|0.42|0.999|0.980|0.0005|->  Seq Scan on items  

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .grid { flex: 1; display: grid; grid-template-columns: 170px 1fr 60px 1fr 60px 1fr 60px 1fr; grid-template-rows: 70px repeat(4, 1fr); align-items: center; row-gap: 22px; margin-top: 36px; }
+  .step { text-align: center; font-size: 30px; font-weight: 800; }
+  .who { font-size: 36px; font-weight: 800; }
+  .cell { height: 100%; border-radius: 18px; background: var(--bg-soft); border: 3px solid transparent; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 34px; font-weight: 800; }
+  .arrow { text-align: center; font-size: 40px; }
+</style></head>
+<body>
+  <h1>같은 RAG, 네 가지 구현</h1>
+  <div class="grid">
+    <span></span><span class="step">자르기</span><span></span><span class="step">임베딩</span><span></span><span class="step">검색</span><span></span><span class="step">결과 거르기</span>
+
+    <span class="who">소희님</span><div class="cell">800자</div><span class="arrow">→</span><div class="cell">OpenAI</div><span class="arrow">→</span><div class="cell exact">정확 검색</div><span class="arrow">→</span><div class="cell">유사도 0.3 이상</div>
+    <span class="who">영민님</span><div class="cell">500자</div><span class="arrow">→</span><div class="cell">OpenAI</div><span class="arrow">→</span><div class="cell ann">HNSW</div><span class="arrow">→</span><div class="cell">점수 0.64 이상</div>
+    <span class="who">상철님</span><div class="cell">토큰 512~640</div><span class="arrow">→</span><div class="cell">KURE (로컬)</div><span class="arrow">→</span><div class="cell exact">정확 검색</div><span class="arrow">→</span><div class="cell">본문·댓글 1위</div>
+    <span class="who">지호</span><div class="cell">500자</div><span class="arrow">→</span><div class="cell">Gemini</div><span class="arrow">→</span><div class="cell ann">HNSW</div><span class="arrow">→</span><div class="cell">거리 0.38 이하</div>
+  </div>
+</body></html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+  .cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; }
+  .panel { border: 2px solid var(--line); border-radius: 18px; padding: 24px 28px; }
+  .panel h2 { font-size: 42px; text-align: center; font-weight: 800; }
+  .panel p { font-size: 32px; font-weight: 800; text-align: center; margin-top: 10px; }
+  svg { display: block; margin: 14px auto 0; }
+</style></head>
+<body>
+  <h1>HNSW를 안 쓰면 전부 비교하고, 쓰면 일부만 비교한다</h1>
+  <div class="cols">
+    <div class="panel exact">
+      <h2 class="c-exact">HNSW 안 씀 (정확 검색)</h2>
+      <svg id="exact" width="600" height="380" viewBox="0 0 600 380"></svg>
+      <p>항상 정확 · 벡터가 많으면 느림</p>
+    </div>
+    <div class="panel ann">
+      <h2 class="c-ann">HNSW 씀</h2>
+      <svg id="hnsw" width="600" height="380" viewBox="0 0 600 380"></svg>
+      <p>빠름 · 가끔 놓침</p>
+    </div>
+  </div>
+<script>
+// 같은 점 배치를 쓰도록 고정 난수
+let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+const NS = 'http://www.w3.org/2000/svg';
+const add = (svg, tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); svg.appendChild(e); return e; };
+const star = (svg, x, y) => add(svg, 'text', { x, y: y + 12, 'text-anchor': 'middle', 'font-size': 36, fill: '#1f2430' }).textContent = '★';
+
+// 정확 검색: 질문에서 모든 점으로 선
+const ex = document.getElementById('exact');
+const pts = Array.from({ length: 34 }, () => [30 + rnd() * 540, 20 + rnd() * 340]);
+const q = [300, 190];
+pts.forEach(([x, y]) => add(ex, 'line', { x1: q[0], y1: q[1], x2: x, y2: y, stroke: '#e8833a', 'stroke-width': 1.6, opacity: 0.55 }));
+pts.forEach(([x, y]) => add(ex, 'circle', { cx: x, cy: y, r: 8, fill: '#fff', stroke: '#e8833a', 'stroke-width': 3 }));
+star(ex, ...q);
+
+// HNSW: 3개 계층, 위에서 아래로 내려가며 경로
+const hn = document.getElementById('hnsw');
+const layers = [{ y: 60, n: 3 }, { y: 180, n: 7 }, { y: 310, n: 14 }];
+const nodes = layers.map(({ y, n }) => Array.from({ length: n }, (_, i) => [40 + (520 / (n - 1)) * i + (rnd() - 0.5) * 20, y + (rnd() - 0.5) * 30]));
+layers.forEach(({ y }, li) => {
+  add(hn, 'rect', { x: 10, y: y - 42, width: 580, height: 84, rx: 12, fill: '#eef3fb' });
+});
+nodes.forEach(row => row.slice(1).forEach((p, i) => add(hn, 'line', { x1: row[i][0], y1: row[i][1], x2: p[0], y2: p[1], stroke: '#b7c9e6', 'stroke-width': 2 })));
+const path = [nodes[0][0], nodes[0][2], nodes[1][5], nodes[1][4], nodes[2][9], nodes[2][8]];
+for (let i = 1; i < path.length; i++) add(hn, 'line', { x1: path[i - 1][0], y1: path[i - 1][1], x2: path[i][0], y2: path[i][1], stroke: '#3b78c3', 'stroke-width': 4 });
+nodes.flat().forEach(([x, y]) => add(hn, 'circle', { cx: x, cy: y, r: 8, fill: '#fff', stroke: '#3b78c3', 'stroke-width': 3 }));
+path.forEach(([x, y]) => add(hn, 'circle', { cx: x, cy: y, r: 9, fill: '#3b78c3' }));
+star(hn, nodes[2][8][0] + 26, nodes[2][8][1] + 24);
+</script>
+</body></html>
