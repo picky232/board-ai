@@ -85,10 +85,19 @@
         .assistant h2 { font-size: 1.1rem; color: var(--green); }
         #ask-form { grid-template-columns: minmax(0, 1fr) auto; gap: .6rem; margin-top: .8rem; }
         #ask-status:not(:empty) { margin-top: .85rem; }
-        #ask-result { border-top: 1px solid var(--border); margin-top: 1rem; padding-top: 1rem; }
-        #ask-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
-        #ask-result h3 { margin-top: 1rem; font-size: .9rem; color: var(--muted); }
-        #ask-sources { display: grid; gap: .5rem; list-style: none; margin: .5rem 0 0; padding: 0; }
+        .ai-result { display: grid; gap: .65rem; margin-top: .85rem; padding: 1rem;
+            background: #f4f8f4; border-radius: .6rem; overflow-wrap: anywhere; line-height: 1.6; }
+        .ai-result p { white-space: pre-wrap; }
+        .ai-result h3 { font-size: .88rem; color: var(--muted); }
+        .ai-result .title-button { background: transparent; }
+        .ai-result .tags { margin-bottom: .25rem; }
+        .ai-result button { justify-self: start; font-size: .9rem; }
+        .ai-result strong { color: var(--green); }
+        .ai-result strong.warn { color: #8c4b08; }
+        #summarize { margin-top: 1rem; }
+        #ask-mode { font: inherit; font-size: .9rem; padding: .45rem; color: var(--green);
+            background: white; border: 1px solid var(--border); border-radius: .45rem; }
+        form > label, .ai-result > * { min-width: 0; }
         @media (max-width: 560px) {
             main { margin-top: 1.75rem; }
             #ask-form { grid-template-columns: minmax(0, 1fr); }
@@ -103,19 +112,19 @@
     </header>
 
     <section class="panel assistant" aria-labelledby="assistant-heading">
-        <h2 id="assistant-heading"><span aria-hidden="true">✦</span> AI 도우미</h2>
+        <div class="dialog-heading">
+            <h2 id="assistant-heading"><span aria-hidden="true">✦</span> AI 도우미</h2>
+            <select id="ask-mode" aria-label="AI 도우미 모드">
+                <option value="agent">Agent · 도구 활용</option>
+                <option value="rag">RAG · 게시글 질문</option>
+            </select>
+        </div>
         <form id="ask-form">
             <input name="question" aria-label="질문" placeholder="게시글과 댓글에서 궁금한 내용을 물어보세요" required>
             <button type="submit" class="primary">질문하기</button>
         </form>
         <p id="ask-status" class="status" role="status"></p>
-        <div aria-live="polite">
-            <div id="ask-result" hidden>
-                <p id="ask-answer"></p>
-                <h3>참고 게시글</h3>
-                <ul id="ask-sources"></ul>
-            </div>
-        </div>
+        <div id="ask-result" class="ai-result" aria-live="polite" hidden></div>
     </section>
 
     <section class="panel" aria-label="게시글 목록">
@@ -152,6 +161,9 @@
         </div>
         <p id="detail-body" class="post-body"></p>
 
+        <button id="summarize" type="button">✦ AI 요약</button>
+        <p id="summary-status" class="status" role="status"></p>
+        <div id="summary-result" class="ai-result" aria-live="polite" hidden></div>
         <section class="comments" aria-labelledby="comments-heading">
             <h3 id="comments-heading">댓글</h3>
             <ul id="comments" class="comment-list"></ul>
@@ -178,9 +190,12 @@
         <label>본문 <textarea name="body" rows="6" required></textarea></label>
         <label>태그 <input name="tags" placeholder="예 운영체제, 스레드"></label>
         <div class="actions">
+            <button id="review" type="button">✦ AI로 점검</button>
             <button type="submit" class="primary">게시글 저장</button>
             <p id="post-status" class="status" role="status"></p>
         </div>
+        <p id="review-status" class="status" role="status"></p>
+        <div id="review-result" class="ai-result" aria-live="polite" hidden></div>
     </form>
 </dialog>
 
@@ -306,6 +321,7 @@
     }
 
     async function loadDetail(id) {
+        clearAi("summary");
         detailRequest?.abort();
         const requestController = new AbortController();
         detailRequest = requestController;
@@ -341,52 +357,133 @@
         return Object.fromEntries([...values].map(([key, value]) => [key, value.trim()]));
     }
 
-    byId("ask-form").addEventListener("submit", async (event) => {
+    const draft = byId("post-form");
+    const mode = byId("ask-mode");
+    const pending = new Map();
+
+    // 각 화면의 요청을 따로 관리해 이전 글이나 수정 전 초안의 결과가 표시되지 않게 한다.
+    function clearAi(area) {
+        pending.get(area)?.abort();
+        byId(area + "-result").hidden = true;
+        showStatus(byId(area + "-status"), "");
+    }
+
+    function renderAi(area, data) {
+        const box = byId(area + "-result");
+        box.replaceChildren();
+        function add(tag, text, className = "") {
+            const node = document.createElement(tag);
+            node.textContent = text;
+            node.className = className;
+            box.append(node);
+            return node;
+        }
+        function applyButton(label, apply) {
+            if (area !== "review") return;
+            const button = add("button", label);
+            button.type = "button";
+            button.onclick = () => {
+                apply();
+                button.textContent = "적용했어요";
+                button.disabled = true;
+            };
+        }
+
+        if (typeof data.possibleDuplicate === "boolean") {
+            add("strong", data.possibleDuplicate ? "중복 가능성 있음" : "중복 가능성 낮음",
+                data.possibleDuplicate ? "warn" : "");
+        } else if (area === "review") {
+            add("strong", "중복 여부를 확인하지 못했어요.", "warn");
+        }
+        add("p", data.answer);
+        if (data.suggestedTitle?.trim()) {
+            const title = data.suggestedTitle.trim();
+            add("h3", "추천 제목");
+            add("p", title);
+            if (title.length <= draft.elements.title.maxLength) {
+                applyButton("제목 적용", () => draft.elements.title.value = title);
+            }
+        }
+        if (data.suggestedTag?.length) {
+            add("h3", "추천 태그");
+            renderTags(add("div", "", "tags"), data.suggestedTag);
+            applyButton("태그 추가", () => {
+                const input = draft.elements.tags;
+                const tags = input.value.split(",").map(t => t.trim()).filter(Boolean);
+                input.value = [...new Set([...tags, ...data.suggestedTag])].join(", ");
+            });
+        }
+        const refs = data.references ?? data.sources ?? [];
+        if (refs.length) {
+            add("h3", "참고 게시글");
+            for (const { postId, title } of refs) {
+                const label = "#" + postId + " · " + title;
+                if (area === "summary" && postId === selectedPostId) add("span", label);
+                else box.append(postButton(postId, label));
+            }
+        }
+        if (data.usedTools?.length) add("div", "사용한 도구 · " + data.usedTools.join(" → "), "status");
+        box.hidden = false;
+    }
+
+    async function runAi(area, button, data, rag = false) {
+        clearAi(area);
+        const controller = new AbortController();
+        pending.set(area, controller);
+        const status = byId(area + "-status");
+        button.disabled = true;
+        showStatus(status, { ask: "답변을 작성하고 있어요…", review: "비슷한 글과 추천 태그를 확인하고 있어요…",
+            summary: "본문과 댓글을 요약하고 있어요…" }[area]);
+        try {
+            const response = await request("POST", rag ? "/api/rag/ask" : "/api/agent/run", {
+                data: rag ? new URLSearchParams({ question: data.message }) : data,
+                signal: controller.signal
+            });
+            if (controller.signal.aborted) return;
+            if (!response?.answer?.trim()) throw new Error("Empty answer");
+            renderAi(area, response);
+            showStatus(status, "");
+        } catch (error) {
+            if (!controller.signal.aborted) showStatus(status, error.status === 503
+                ? "AI 서비스에 연결할 수 없어요. 서버 설정을 확인해 주세요."
+                : "AI 응답을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", true);
+        } finally {
+            if (pending.get(area) === controller) {
+                pending.delete(area);
+                button.disabled = false;
+            }
+        }
+    }
+
+    byId("ask-form").addEventListener("submit", event => {
         event.preventDefault();
         const form = event.currentTarget;
-        const submit = form.querySelector('[type="submit"]');
-        if (submit.disabled) return;
-
-        const input = form.elements.question;
-        const question = input.value.trim();
-        const result = byId("ask-result");
-        result.hidden = true;
-        if (!question) {
-            showStatus(askStatus, "질문을 입력해 주세요.", true);
-            input.focus();
-            return;
-        }
-
-        submit.disabled = true;
-        input.readOnly = true;
-        showStatus(askStatus, "관련 게시글을 찾아 답변을 작성하고 있어요…");
-        try {
-            const { answer, sources } = await request("POST", "/api/rag/ask", {
-                data: new URLSearchParams({ question })
-            });
-            if (!sources.length || !answer.trim()) {
-                showStatus(askStatus, answer.trim() || "게시판에서 답변 근거를 찾지 못했어요.");
-                return;
-            }
-
-            byId("ask-answer").textContent = answer;
-            byId("ask-sources").replaceChildren(...sources.map(({ postId, title }) => {
-                const item = document.createElement("li");
-                item.append(postButton(postId, `#${postId} · ${title}`));
-                return item;
-            }));
-            showStatus(askStatus, "");
-            result.hidden = false;
-        } catch (error) {
-            const message = error.status === 503
-                ? "OpenAI 인증 설정을 확인해 주세요. 서버에서 API 키를 사용할 수 없어요."
-                : "답변을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
-            showStatus(askStatus, message, true);
-        } finally {
-            input.readOnly = false;
-            submit.disabled = false;
-        }
+        const message = form.elements.question.value.trim();
+        if (!message) return showStatus(askStatus, "질문을 입력해 주세요.", true);
+        runAi("ask", form.querySelector("button"), { message }, mode.value === "rag");
     });
+    mode.onchange = () => clearAi("ask");
+    byId("ask-form").oninput = () => clearAi("ask");
+
+    byId("summarize").onclick = event => runAi("summary", event.currentTarget, {
+        postId: selectedPostId,
+        message: "이 게시글의 본문과 댓글을 요약하고 핵심 논의와 미해결 질문을 정리해 주세요."
+    });
+    detail.addEventListener("close", () => clearAi("summary"));
+
+    byId("review").onclick = event => {
+        const { title, body } = formValues(draft);
+        if (!body) return showStatus(byId("review-status"), "먼저 본문을 입력해 주세요.", true);
+        runAi("review", event.currentTarget, {
+            title: title || body.slice(0, 50),
+            body,
+            message: "작성 전 중복을 검사하고 유사 글이 있으면 상세 조회해 주세요. 새 글 또는 기존 글 댓글 중 하나를 권하고 개선한 제목과 태그, 참고 글을 제시해 주세요."
+        });
+    };
+    draft.oninput = event => {
+        if (["title", "body"].includes(event.target.name)) clearAi("review");
+    };
+    compose.addEventListener("close", () => clearAi("review"));
 
     byId("post-form").addEventListener("submit", async (event) => {
         event.preventDefault();
