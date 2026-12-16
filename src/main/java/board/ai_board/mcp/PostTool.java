@@ -14,7 +14,7 @@ import board.ai_board.entity.Tags;
 import board.ai_board.mcp.ToolExecution.InputError;
 import board.ai_board.service.PostSearchService;
 import board.ai_board.service.PostService;
-import board.ai_board.service.TagSuggestionService;
+import board.ai_board.service.AiService;
 import board.ai_board.service.PostSearchService.SearchHit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class PostTool {
     private final PostService postService;
-    private final TagSuggestionService tagSuggestionService;
+    private final AiService aiService;
     private final PostSearchService postSearchService;
 
     @McpTool(name = "get_post", description = "게시글 ID로 제목, 본문, 작성자, 태그, 댓글을 조회합니다.")
@@ -82,40 +82,38 @@ public class PostTool {
                 throw new InputError("본문을 입력하세요.");
             }
 
-            return tagSuggestionService.suggestTags(
+            return aiService.suggestTags(
                     title.strip(),
                     body.strip());
         });
     }
 
-    public record DuplicateResult(boolean possibleDuplicate, double maxScore, List<SearchHit> relatedPosts) {}
+    public record DuplicateResult(boolean possibleDuplicate, double maxScore, List<SearchHit> relatedPosts) {
+    }
 
     @McpTool(name = "detect_duplicate", description = "새 게시글의 제목과 본문을 기존 게시글과 비교하여 중복 가능성을 확인합니다.")
     public DuplicateResult detectDuplicate(
-        @McpToolParam(description = "게시글 제목", required = true)
-        String title,
+            @McpToolParam(description = "게시글 제목", required = true) String title,
 
-        @McpToolParam(description = "게시글 본문", required = true)
-        String body
-    ) {
+            @McpToolParam(description = "게시글 본문", required = true) String body) {
         return ToolExecution.run("detect_duplicate", () -> {
             if (title == null || title.isBlank()) {
-            throw new InputError("제목을 입력하세요.");
+                throw new InputError("제목을 입력하세요.");
             }
 
-        if (body == null || body.isBlank()) {
-            throw new InputError("본문을 입력하세요.");
-        }
+            if (body == null || body.isBlank()) {
+                throw new InputError("본문을 입력하세요.");
+            }
 
-        String text = title + "\n" + body;
+            String text = title + "\n" + body;
 
-        List<SearchHit> hits = postSearchService.search(text);
+            List<SearchHit> hits = postSearchService.search(text);
 
-        double maxScore = hits.isEmpty() ? 0.0 : hits.getFirst().score();
+            double maxScore = hits.isEmpty() ? 0.0 : hits.getFirst().score();
 
-        boolean possibleDuplicate = maxScore >= 0.65;
+            boolean possibleDuplicate = maxScore >= 0.65;
 
-        return new DuplicateResult(possibleDuplicate, maxScore, hits);
+            return new DuplicateResult(possibleDuplicate, maxScore, hits);
         });
     }
 
@@ -137,5 +135,20 @@ public class PostTool {
         } catch (DateTimeParseException e) {
             throw new InputError("유효한 날짜를 입력하세요.");
         }
+    }
+
+    @McpTool(name = "summarize_thread", description = "게시글 ID를 받아 본문과 댓글의 논의 흐름, 핵심 내용, 미해결 질문을 요약합니다.")
+    public AiService.SummaryResponse summarizeThread(
+            @McpToolParam(description = "요약할 게시글 ID", required = true) Long postId) {
+        return ToolExecution.run("summarize_thread", () -> {
+
+            if (postId == null || postId < 1) {
+                throw new InputError("게시글 ID는 1 이상이어야 합니다.");
+            }
+
+            log.info("[MCP] summarize_thread | postId={}", postId);
+
+            return aiService.summarizeThread(postId);
+        });
     }
 }
