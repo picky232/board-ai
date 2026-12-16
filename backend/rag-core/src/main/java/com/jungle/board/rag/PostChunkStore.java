@@ -47,8 +47,12 @@ public class PostChunkStore {
 	/**
 	 * 질문 벡터와 코사인 거리가 가장 가까운 조각 k개. 거리는 0(같은 뜻)~2(반대 뜻).
 	 * 가까운 k개를 post_chunks 안에서 먼저 뽑고 제목을 붙인다. 조인을 먼저 하면 HNSW 인덱스를 못 타고 전부 비교한다(2026-12-14 EXPLAIN 확인).
+	 * 조각이 적으면 DB가 전부 비교하는 쪽을 골라서(41개일 때 예상 비용 12 대 173) 이 쿼리에서만 순차 비교를 끈다.
+	 * shortcut: HNSW는 한 번에 최대 hnsw.ef_search(기본 40)개만 돌려주고, WHERE 필터를 붙이면 k개보다 적게 나올 수 있다. 그럴 땐 ef_search를 올리거나 이 설정을 뺀다.
 	 */
+	@Transactional(readOnly = true)
 	public List<ChunkHit> search(float[] queryVector, int k) {
+		jdbc.sql("SET LOCAL enable_seqscan = off").update(); // SET LOCAL: 이 트랜잭션이 끝나면 원래대로 돌아간다
 		return jdbc.sql("""
 				SELECT c.post_id, p.title, c.chunk_index, c.content, c.distance
 				FROM (SELECT post_id, chunk_index, content, embedding <=> ?::vector AS distance

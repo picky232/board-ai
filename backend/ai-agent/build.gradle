@@ -1,0 +1,13 @@
+// 에이전트: 요청을 받아 MCP 도구를 순서대로(또는 모델이 고른 대로) 부른다. 도구는 MCP 클라이언트로만 부르고 mcp-server 코드에 기대지 않는다.
+plugins {
+	id 'java-library'
+}
+
+dependencies {
+	// Gemini 호출(GeminiChatClient), 프롬프트 울타리(PromptFence), 질문 거르기(QuestionGuard). 실행 로그용 JDBC도 여기서 온다.
+	api project(':rag-core')
+	// MCP 클라이언트(Streamable HTTP)와 JSON 변환. Spring AI BOM이 버전을 관리하지 않아서
+	// mcp-server가 Spring AI 2.1.0을 통해 쓰는 버전과 맞춘다. Spring AI를 올리면 같이 확인한다.
+	implementation 'io.modelcontextprotocol.sdk:mcp:2.2.0'
+	implementation 'tools.jackson.core:jackson-databind'
+}

@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // 프록시 기본 대기는 30초다. "AI로 점검"은 reasoning 모델 호출이 끼어 1분을 넘길 수 있다(2026-12-15 실측 13~37초/회).
+  experimental: { proxyTimeout: 180_000 },
   // 브라우저는 같은 출처의 /api/...를 부르고, Next 서버가 백엔드로 넘겨 준다(CORS 불필요).
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_BASE_URL}/api/:path*` }];

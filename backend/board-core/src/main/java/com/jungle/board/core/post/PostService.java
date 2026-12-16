@@ -1,12 +1,17 @@
 package com.jungle.board.core.post;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,17 +26,62 @@ public class PostService {
 	private final PostRepository posts;
 	private final CommentRepository comments;
 	private final ApplicationEventPublisher events;
+	private final JdbcClient jdbc;
 
 	/* 생성자는 Spring이 직접 부름 */
-	public PostService(PostRepository posts, CommentRepository comments, ApplicationEventPublisher events) {
+	public PostService(PostRepository posts, CommentRepository comments, ApplicationEventPublisher events,
+			JdbcClient jdbc) {
 		this.posts = posts;
 		this.comments = comments;
 		this.events = events;
+		this.jdbc = jdbc;
 	}
 
 	/* 전체 글을 조건에 맞춰 가져오는 메서드 */
 	public Page<Post> list(int page, int size) {
 		return posts.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+	}
+
+	/**
+	 * 키워드(제목·본문 부분 일치), 태그(전부 포함, 대소문자 무시), 기간 [from, until)으로 최신순 검색. 조건이 없으면 최신 글 목록.
+	 * null 조건은 WHERE에서 빼고 조립한다. "? IS NULL OR ..."로 null을 넘기면 Postgres가 타입을 못 정한다.
+	 * shortcut: ILIKE와 unnest는 인덱스를 못 탄다. 글이 수만 개가 되면 pg_trgm·GIN 인덱스를 붙인다.
+	 */
+	public List<Post> search(String keyword, List<String> tags, Instant from, Instant until, int limit) {
+		StringBuilder sql = new StringBuilder("SELECT id FROM posts WHERE TRUE");
+		List<Object> params = new ArrayList<>();
+		if (keyword != null && !keyword.isBlank()) {
+			String pattern = "%" + keyword.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+			sql.append(" AND (title ILIKE ? ESCAPE '\\' OR body ILIKE ? ESCAPE '\\')");
+			params.add(pattern);
+			params.add(pattern);
+		}
+		List<String> wanted = normalizeTags(tags).stream().map(t -> t.toLowerCase(Locale.ROOT)).toList();
+		if (!wanted.isEmpty()) {
+			sql.append(" AND ARRAY(SELECT lower(t) FROM unnest(tags) t) @> ?::text[]");
+			params.add(wanted.toArray(String[]::new));
+		}
+		if (from != null) {
+			sql.append(" AND created_at >= ?");
+			params.add(from.atOffset(ZoneOffset.UTC));
+		}
+		if (until != null) {
+			sql.append(" AND created_at < ?");
+			params.add(until.atOffset(ZoneOffset.UTC));
+		}
+		sql.append(" ORDER BY created_at DESC, id DESC LIMIT ?");
+		params.add(limit);
+		List<Long> ids = jdbc.sql(sql.toString()).params(params).query(Long.class).list();
+		return posts.findAllById(ids).stream()
+				.sorted(Comparator.comparing((Post p) -> ids.indexOf(p.getId())))
+				.toList();
+	}
+
+	/** 게시판에 쓰인 태그를 많이 쓰인 순으로. AI 태그 추천이 기존 태그를 고르게 할 때 쓴다. */
+	public List<String> existingTags() {
+		return jdbc.sql("SELECT t FROM posts, unnest(tags) t GROUP BY t ORDER BY count(*) DESC, t")
+				.query(String.class)
+				.list();
 	}
 
 	/* 결과가 있을 수도, 없을 수도 있어서 Optional이라는 상자에 담겨옴. 없다면 예외 던짐 */

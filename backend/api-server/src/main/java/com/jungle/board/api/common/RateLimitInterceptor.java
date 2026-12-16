@@ -13,7 +13,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /**
- * Gemini를 부르는 요청(/api/rag/*)과 글·댓글 쓰기를 접속 주소별로 1분에 N번까지만 받는다. 넘으면 429.
+ * Gemini를 부르는 요청(/api/rag/*, /api/agent/*)과 글·댓글 쓰기를 접속 주소별로 1분에 N번까지만 받는다. 넘으면 429.
  * 글·댓글 하나마다 임베딩과 요약 호출이 나가므로 쓰기도 센다. 추천 질문 목록은 Gemini를 안 부르므로 세지 않는다.
  * shortcut: 바로 앞 접속 주소(getRemoteAddr) 기준이라 Next 프록시·ALB 뒤에서는 모든 사용자가 한 주소로 묶여
  * 전체 한도처럼 동작한다. AWS 배포 때 X-Forwarded-For를 믿도록 설정(server.forward-headers-strategy)을 붙인다.
@@ -42,7 +42,7 @@ public class RateLimitInterceptor implements HandlerInterceptor, WebMvcConfigure
 		String uri = request.getRequestURI();
 		String bucket;
 		int limit;
-		if (uri.startsWith("/api/rag/") && !uri.equals("/api/rag/suggestions")) {
+		if (uri.startsWith("/api/agent/") || uri.startsWith("/api/rag/") && !uri.equals("/api/rag/suggestions")) {
 			bucket = "ai";
 			limit = aiPerMinute;
 		}

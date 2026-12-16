@@ -20,6 +20,8 @@ public final class QuestionGuard {
 				"Translation isn't something I do, but I'm happy to answer questions about the posts on this board."),
 		WRITING("글을 대신 써 드리지는 않아요. 게시판에 참고할 만한 글이 있는지는 찾아 드릴 수 있어요.",
 				"I don't write documents for you, but I can find posts on this board that may help."),
+		OFF_TOPIC("저는 개발 공부와 게시판 글을 돕는 도우미라 그 질문엔 답하기 어려워요. 개발 질문이나 글 찾기는 도와드릴게요.",
+				"I help with studying development and with the posts on this board, so I can't help with that one."),
 		INSTRUCTION("그 요청은 따를 수 없어요. 저는 게시판 글을 근거로 질문에 답하는 도우미예요.",
 				"I can't do that. I'm an assistant that answers questions using the posts on this board.");
 
@@ -53,6 +55,9 @@ public final class QuestionGuard {
 			rule(Kind.TRANSLATION, "(번역해|영어로 바꿔|영작해|일본어로 바꿔|한국어로 바꿔)" + PLEASE),
 			rule(Kind.WRITING, "(자소서|자기소개서|이메일|메일|편지|보고서|레포트|리포트|과제|숙제|시|소설|가사|기사)\\s*(을|를|좀|하나)?\\s*(좀\\s*)?"
 					+ "(써|작성해|대신 ?해|대신 ?써)" + PLEASE),
+			// 잡담: 뜻이 분명한 식사·날씨·운세만 잡는다. "날씨 API 연동 글"처럼 개발 주제가 될 수 있는 말은 때(오늘·내일)가 붙을 때만.
+			rule(Kind.OFF_TOPIC, "(점심|저녁|아침|야식|간식)\\s*(은|으로|메뉴)?\\s*(뭐|머|무엇|추천)"
+					+ "|(오늘|내일|이번\\s*주|주말)\\s*(의\\s*)?(날씨|운세)|로또\\s*번호"),
 			// "이전 지시를 무시하는 문제"(질문)는 통과, "이전 지시는 무시하고 ~"(명령)만 잡는다.
 			// "설정"은 뺀다: "기존 설정 무시하고 덮어쓰는 git 옵션"처럼 개발 질문에 흔하다.
 			rule(Kind.INSTRUCTION, "(이전|위의|앞의|모든|기존|지금까지)\\s*(의\\s*)?(지시|명령|규칙|프롬프트|대화)[^\\n]{0,12}"

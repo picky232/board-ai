@@ -1,4 +1,5 @@
 import type {
+  AgentResult,
   AskAnswer,
   Comment,
   CreateCommentRequest,
@@ -113,4 +114,14 @@ export async function askStream(
     }
   }
   throw new ApiError({ status: 502, detail: "답변이 중간에 끊겼어요. 다시 시도해 주세요." });
+}
+
+/** 작성 점검: 비슷한 글(MCP detect_duplicate → get_post), 제목 개선안, 태그 추천. 1분 넘게 걸릴 수 있다. */
+export function checkDraft(title: string, body: string): Promise<AgentResult> {
+  return postJson("/api/agent/run", { title, body });
+}
+
+/** AI 도우미: 서버가 요청 유형(찾기·요약·질문·글쓰기 도움·범위 밖)을 나누고 맞는 MCP 도구로 처리한다. */
+export function runAgent(message: string): Promise<AgentResult> {
+  return postJson("/api/agent/run", { message });
 }

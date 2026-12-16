@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, askStream, getSuggestions } from "@/lib/api";
-import type { AskStatus, RagSource } from "@/lib/types";
+import { saveDraft } from "@/lib/draft";
+import { ApiError, getSuggestions, runAgent } from "@/lib/api";
+import type { AgentResult, AgentType, AskAnswer, DraftResult, PostSummaryResult, SearchHit } from "@/lib/types";
 
 const MAX_QUESTION = 500; // 백엔드 AskRequest의 @Size(max = 500)과 같아야 한다
 const WARN_AT = 400;
@@ -16,20 +18,14 @@ function resize(el: HTMLTextAreaElement) {
 
 type Message =
   | { role: "user"; text: string }
-  | {
-      role: "assistant";
-      text: string;
-      sources: RagSource[];
-      citedPostIds: number[];
-      status?: AskStatus;
-      pending: boolean;
-      error?: boolean;
-    };
+  | { role: "assistant"; pending: boolean; result?: AgentResult; error?: string };
 
 /**
  * 모든 화면 오른쪽 아래에 떠 있는 AI 도우미.
  * 페이지를 옮기지 않고 게시판을 보면서 바로 질문할 수 있게 한다.
- * 답은 글자가 생기는 대로 보여 주고, 참고한 글(출처)은 답보다 먼저 보여 준다.
+ * 서버 에이전트(/api/agent/run)가 요청 유형을 나누고, 화면은 유형마다 다르게 그린다:
+ * 찾기는 글 목록, 요약은 원글 링크 + 요약, 글쓰기 도움은 제목·구성·태그 카드, 질문은 답 + 참고한 글.
+ * shortcut: 에이전트 응답은 한 번에 와서 예전 RAG 위젯처럼 글자가 흘러나오지 않는다. 질문은 2초 안팎(2026-12-16 측정)이라 일단 둔다.
  */
 export default function AssistantWidget() {
   const [open, setOpen] = useState(false);
@@ -61,43 +57,21 @@ export default function AssistantWidget() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [messages]);
 
-  // 마지막(답변 중인) 메시지만 바꾼다.
-  function updateLast(change: (m: Extract<Message, { role: "assistant" }>) => Partial<Message>) {
-    setMessages((prev) => {
-      const last = prev[prev.length - 1];
-      if (last?.role !== "assistant") return prev;
-      return [...prev.slice(0, -1), { ...last, ...change(last) } as Message];
-    });
+  // 마지막(답변 중인) 메시지를 결과로 바꾼다.
+  function finishLast(done: Message) {
+    setMessages((prev) => [...prev.slice(0, -1), done]);
   }
 
   async function ask(question: string) {
     const q = question.trim();
     if (!q || busy) return;
     setBusy(true);
-    setMessages((prev) => [
-      ...prev,
-      { role: "user", text: q },
-      { role: "assistant", text: "", sources: [], citedPostIds: [], pending: true },
-    ]);
+    setMessages((prev) => [...prev, { role: "user", text: q }, { role: "assistant", pending: true }]);
     try {
-      const answer = await askStream(q, {
-        sources: (sources) => updateLast(() => ({ sources })),
-        delta: (text) => updateLast((m) => ({ text: m.text + text })),
-      });
-      updateLast(() => ({
-        text: answer.answer,
-        sources: answer.sources,
-        citedPostIds: answer.citedPostIds,
-        status: answer.status,
-        pending: false,
-      }));
+      finishLast({ role: "assistant", pending: false, result: await runAgent(q) });
     } catch (e) {
       const detail = e instanceof ApiError ? e.problem.detail : undefined;
-      updateLast(() => ({
-        text: detail ?? "답변을 가져오지 못했어요. 잠시 후 다시 시도해 주세요.",
-        pending: false,
-        error: true,
-      }));
+      finishLast({ role: "assistant", pending: false, error: detail ?? "답변을 가져오지 못했어요. 잠시 후 다시 시도해 주세요." });
     } finally {
       setBusy(false);
       inputRef.current?.focus();
@@ -167,7 +141,7 @@ export default function AssistantWidget() {
             className="flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm"
           >
             <p className="rounded-lg bg-gray-100 px-3 py-2">
-              안녕하세요! 게시판 글과 댓글을 찾아보고 근거와 함께 답해 드릴게요.
+              안녕하세요! 개발 공부 질문에 답하고, 글을 찾거나 요약하고, 글쓰기를 도와드려요.
             </p>
             {messages.length === 0 && suggestions.length > 0 && (
               <ul aria-label="추천 질문" className="flex flex-wrap gap-2">
@@ -190,45 +164,7 @@ export default function AssistantWidget() {
                   {m.text}
                 </p>
               ) : (
-                <div key={i} className="mr-4 space-y-2">
-                  {m.status === "GENERAL" && (
-                    <p className="text-xs text-amber-700">
-                      게시판 글에서 답을 찾지 못해 일반 지식으로 답했어요. 틀릴 수 있으니 확인해 주세요.
-                    </p>
-                  )}
-                  <p
-                    className={`whitespace-pre-wrap rounded-lg px-3 py-2 ${
-                      m.error ? "bg-red-50 text-red-700" : "bg-gray-100"
-                    }`}
-                  >
-                    {m.text || (m.sources.length > 0 ? "답변을 쓰는 중…" : "게시판에서 찾는 중…")}
-                  </p>
-                  {m.sources.length > 0 && (
-                    <section aria-label={m.status === "GENERAL" ? "관련 게시글" : "참고한 게시글"} className="space-y-1">
-                      <h3 className="text-xs font-medium text-gray-500">
-                        {m.status === "GENERAL" ? "관련 게시글" : "참고한 게시글"}
-                      </h3>
-                      <ul className="space-y-1">
-                        {m.sources.map((src) => {
-                          const cited = m.citedPostIds.includes(src.postId);
-                          return (
-                            <li key={src.postId}>
-                              <Link
-                                href={`/posts/${src.postId}`}
-                                className={`block truncate rounded border px-2 py-1 hover:bg-gray-50 ${
-                                  cited ? "border-indigo-300 text-indigo-800" : "border-gray-200 text-gray-600"
-                                }`}
-                              >
-                                <span className="font-mono text-xs">#{src.postId}</span> {src.title}
-                                {cited && <span className="ml-1 text-xs">(인용)</span>}
-                              </Link>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </section>
-                  )}
-                </div>
+                <Reply key={i} message={m} />
               ),
             )}
           </div>
@@ -249,7 +185,7 @@ export default function AssistantWidget() {
                 }}
                 onKeyDown={handleKeyDown}
                 aria-describedby={length >= WARN_AT ? "assistant-count" : undefined}
-                placeholder="게시판 내용에 대해 질문해 보세요"
+                placeholder="질문, 글 찾기, 요약, 글쓰기 도움을 요청해 보세요"
                 className="max-h-36 min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border border-gray-300 px-3 py-2 text-sm leading-5"
               />
               <button
@@ -293,5 +229,157 @@ export default function AssistantWidget() {
         </svg>
       </button>
     </>
+  );
+}
+
+const TYPE_LABEL: Record<AgentType, string> = {
+  QUESTION: "질문",
+  SEARCH: "글 찾기",
+  READ: "글 요약",
+  WRITE_HELP: "글쓰기 도움",
+  OUT_OF_SCOPE: "범위 밖",
+  WRITE_CHECK: "작성 점검",
+};
+
+const bubble = "whitespace-pre-wrap rounded-lg bg-gray-100 px-3 py-2";
+
+function PostLink({ id, title, cited }: { id: number; title: string; cited?: boolean }) {
+  return (
+    <Link
+      href={`/posts/${id}`}
+      className={`block truncate rounded border px-2 py-1 hover:bg-gray-50 ${
+        cited ? "border-indigo-300 text-indigo-800" : "border-gray-200 text-gray-600"
+      }`}
+    >
+      <span className="font-mono text-xs">#{id}</span> {title}
+      {cited && <span className="ml-1 text-xs">(인용)</span>}
+    </Link>
+  );
+}
+
+/** 에이전트 답 하나. 규칙 분류(ROUTED)로 도구 결과(data)가 있으면 유형별 모양으로, 없으면 글로 보여 준다. */
+function Reply({ message }: { message: Extract<Message, { role: "assistant" }> }) {
+  if (message.pending) return <p className={`mr-4 ${bubble} text-gray-500`}>요청을 살펴보는 중…</p>;
+  if (message.error || !message.result) {
+    return <p className="mr-4 whitespace-pre-wrap rounded-lg bg-red-50 px-3 py-2 text-red-700">{message.error}</p>;
+  }
+  const r = message.result;
+  // 도구 이름·걸린 시간은 사용자에게 의미가 없어 보여 주지 않는다(실행 로그 agent_runs에는 남는다).
+  return (
+    <div className="mr-4 space-y-1">
+      <span className="inline-block rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700">{TYPE_LABEL[r.type]}</span>
+      <ReplyBody r={r} />
+      {r.steps
+        .filter((s) => !s.ok && s.message && s.message !== r.answer)
+        .map((s, i) => (
+          <p key={i} className="text-xs text-red-600">{s.message}</p>
+        ))}
+    </div>
+  );
+}
+
+function ReplyBody({ r }: { r: AgentResult }) {
+  if (r.type === "OUT_OF_SCOPE") {
+    return <p className="whitespace-pre-wrap rounded-lg bg-amber-50 px-3 py-2 text-amber-800">{r.answer}</p>;
+  }
+  if (r.stopReason !== "ROUTED" || r.data == null) return <p className={bubble}>{r.answer}</p>;
+
+  if (r.type === "SEARCH") {
+    const hits = r.data as SearchHit[];
+    if (hits.length === 0) return <p className={bubble}>조건에 맞는 글이 없어요.</p>;
+    return (
+      <section aria-label="찾은 글" className="space-y-1">
+        <h3 className="text-xs font-medium text-gray-500">찾은 글 {hits.length}개</h3>
+        <ul className="space-y-1">
+          {hits.map((h) => (
+            <li key={h.id}>
+              <PostLink id={h.id} title={h.title} />
+              {h.tags.length > 0 && <p className="px-2 text-xs text-gray-400">{h.tags.map((t) => `#${t}`).join(" ")}</p>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  if (r.type === "READ") {
+    const s = r.data as PostSummaryResult;
+    return (
+      <div className="space-y-1">
+        <PostLink id={s.postId} title="원글 보기" />
+        <p className={bubble}>{s.summary}</p>
+      </div>
+    );
+  }
+
+  if (r.type === "WRITE_HELP") {
+    const d = r.data as DraftResult;
+    return (
+      <section aria-label="글쓰기 제안" className="space-y-2 rounded-lg border border-gray-200 px-3 py-2">
+        <div>
+          <h3 className="text-xs font-medium text-gray-500">제목 제안</h3>
+          <p className="font-medium">{d.title}</p>
+        </div>
+        {d.outline.length > 0 && (
+          <div>
+            <h3 className="text-xs font-medium text-gray-500">구성</h3>
+            <ol className="list-decimal space-y-0.5 pl-5">
+              {d.outline.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ol>
+          </div>
+        )}
+        {d.tags.length > 0 && (
+          <div>
+            <h3 className="text-xs font-medium text-gray-500">태그</h3>
+            <p>{d.tags.map((t) => `#${t.name}${t.existing ? "" : "(새 태그)"}`).join(" ")}</p>
+          </div>
+        )}
+        <UseDraftButton draft={d} />
+      </section>
+    );
+  }
+
+  // 질문: 답 + 참고한 글 (예전 RAG 위젯과 같은 모양)
+  const a = r.data as AskAnswer;
+  return (
+    <div className="space-y-2">
+      {a.status === "GENERAL" && (
+        <p className="text-xs text-amber-700">
+          게시판 글에서 답을 찾지 못해 일반 지식으로 답했어요. 틀릴 수 있으니 확인해 주세요.
+        </p>
+      )}
+      <p className={bubble}>{a.answer}</p>
+      {a.sources.length > 0 && (
+        <section aria-label={a.status === "GENERAL" ? "관련 게시글" : "참고한 게시글"} className="space-y-1">
+          <h3 className="text-xs font-medium text-gray-500">{a.status === "GENERAL" ? "관련 게시글" : "참고한 게시글"}</h3>
+          <ul className="space-y-1">
+            {a.sources.map((src) => (
+              <li key={src.postId}>
+                <PostLink id={src.postId} title={src.title} cited={a.citedPostIds.includes(src.postId)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** 초안을 글쓰기 화면의 입력칸(제목·본문·태그)에 채운다. 이미 글쓰기 화면이면 그 자리에서 채운다. */
+function UseDraftButton({ draft }: { draft: DraftResult }) {
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        saveDraft(draft);
+        router.push("/write");
+      }}
+      className="rounded bg-indigo-600 px-3 py-1 text-xs text-white hover:bg-indigo-700"
+    >
+      이 초안으로 글쓰기
+    </button>
   );
 }

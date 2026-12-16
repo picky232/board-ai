@@ -17,6 +17,8 @@ subprojects {
 	dependencyManagement {
 		imports {
 			mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+			// MCP 서버(mcp-server). 모듈 하나에만 두면 그 모듈을 쓰는 api-server에서 버전이 비어 실패한다.
+			mavenBom 'org.springframework.ai:spring-ai-bom:2.1.0'
 		}
 	}
 

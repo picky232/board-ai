@@ -3,7 +3,8 @@ plugins {
 }
 
 dependencies {
-	implementation project(':rag-core')
+	implementation project(':mcp-server')
+	implementation project(':ai-agent')
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.boot:spring-boot-starter-flyway'

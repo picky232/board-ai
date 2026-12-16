@@ -12,7 +12,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -42,7 +41,7 @@ public class PostSummaryService {
 	private final String model;
 
 	public PostSummaryService(PostRepository posts, CommentRepository comments, GeminiChatClient chat, JdbcClient jdbc,
-			@Value("${app.gemini.chat-model:gemini-3.1-flash-lite}") String model) {
+			@Value("${app.gemini.fast-model:gemini-3.1-flash-lite}") String model) {
 		this.posts = posts;
 		this.comments = comments;
 		this.chat = chat;
@@ -64,9 +63,8 @@ public class PostSummaryService {
 		}
 
 		// 태그 이름은 요청마다 새로 만든다(RagAnswerService와 같은 이유). 해시에는 {TAG}가 든 틀을 쓰므로 캐시는 그대로다.
-		String tag = "글-" + UUID.randomUUID().toString().substring(0, 8);
-		String summary = chat.stream(SYSTEM_PROMPT.replace("{TAG}", tag), "<" + tag + ">\n" + text + "\n</" + tag + ">\n\n"
-				+ RagAnswerService.INJECTION_GUARD.replace("{TAG}", tag), 600,
+		String tag = PromptFence.newTag("글");
+		String summary = chat.stream(SYSTEM_PROMPT.replace("{TAG}", tag), PromptFence.fence(tag, text), 600,
 				delta -> {
 				}).strip();
 		if (summary.isEmpty()) { // 빈 요약을 저장하면 글이 바뀔 때까지 빈 요약이 캐시로 나간다

@@ -1,0 +1,10 @@
+// MCP 도구: 에이전트(AI)용 입구. api-server가 포함해서 같은 프로세스의 /mcp 로 내놓는다.
+plugins {
+	id 'java-library'
+}
+
+dependencies {
+	api project(':rag-core')
+	api 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
+	implementation 'tools.jackson.core:jackson-databind'
+}
