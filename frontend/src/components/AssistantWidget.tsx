@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { saveDraft } from "@/lib/draft";
 import { ApiError, getSuggestions, runAgent } from "@/lib/api";
-import type { AgentResult, AgentType, AskAnswer, DraftResult, PostSummaryResult, SearchHit } from "@/lib/types";
+import type { AgentResult, AgentType, AskAnswer, CommentHit, DraftResult, PostSummaryResult, SearchHit } from "@/lib/types";
 
 const MAX_QUESTION = 500; // 백엔드 AskRequest의 @Size(max = 500)과 같아야 한다
 const WARN_AT = 400;
@@ -235,6 +235,7 @@ export default function AssistantWidget() {
 const TYPE_LABEL: Record<AgentType, string> = {
   QUESTION: "질문",
   SEARCH: "글 찾기",
+  COMMENTS: "댓글 찾기",
   READ: "글 요약",
   WRITE_HELP: "글쓰기 도움",
   OUT_OF_SCOPE: "범위 밖",
@@ -284,6 +285,26 @@ function ReplyBody({ r }: { r: AgentResult }) {
   }
   if (r.stopReason !== "ROUTED" || r.data == null) return <p className={bubble}>{r.answer}</p>;
 
+  if (r.type === "COMMENTS") {
+    const hits = r.data as CommentHit[];
+    if (hits.length === 0) return <p className={bubble}>조건에 맞는 댓글이 없어요.</p>;
+    return (
+      <section aria-label="찾은 댓글" className="space-y-1">
+        <h3 className="text-xs font-medium text-gray-500">찾은 댓글 {hits.length}개</h3>
+        <ul className="space-y-2">
+          {hits.map((c, i) => (
+            <li key={`${c.postId}-${i}`} className="space-y-1">
+              <p className={bubble}>
+                <span className="font-medium">{c.author}</span>: {c.body}
+              </p>
+              <PostLink id={c.postId} title={c.postTitle} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
   if (r.type === "SEARCH") {
     const hits = r.data as SearchHit[];
     if (hits.length === 0) return <p className={bubble}>조건에 맞는 글이 없어요.</p>;
@@ -294,6 +315,7 @@ function ReplyBody({ r }: { r: AgentResult }) {
           {hits.map((h) => (
             <li key={h.id}>
               <PostLink id={h.id} title={h.title} />
+              {h.match === "MEANING" && <p className="px-2 text-xs text-indigo-600">뜻이 비슷한 글</p>}
               {h.tags.length > 0 && <p className="px-2 text-xs text-gray-400">{h.tags.map((t) => `#${t}`).join(" ")}</p>}
             </li>
           ))}

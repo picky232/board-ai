@@ -49,7 +49,7 @@ public class AgentService {
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	public enum Type {
-		WRITE_CHECK, SEARCH, READ, QUESTION, WRITE_HELP, OUT_OF_SCOPE
+		WRITE_CHECK, SEARCH, COMMENTS, READ, QUESTION, WRITE_HELP, OUT_OF_SCOPE
 	}
 
 	/**
@@ -67,8 +67,9 @@ public class AgentService {
 			게시판 도우미에 온 요청의 유형을 하나 고르고, 그 유형에 필요한 칸만 채운다. 나머지 칸은 비운다.
 			- READ: 특정 글 하나의 내용·요약을 원함 ("3번 거 뭔 내용이야?"). postId에 글 번호.
 			- SEARCH: 조건에 맞는 글 목록을 원함. 검색 칸은 요청에 나온 조건만:
-			  keyword는 글에 그대로 나올 단어 하나, tags는 "OS 태그"처럼 태그라고 말한 것만,
-			  from·to는 "이번 주" 같은 기간을 오늘 기준 yyyy-MM-dd로, limit은 개수를 말했을 때만.
+			  keyword는 글에 그대로 나올 단어 하나, author는 "OO가 쓴 글"처럼 글쓴이를 말했을 때 그 닉네임만('님'은 빼고, keyword에는 넣지 않는다),
+			  tags는 "OS 태그"처럼 태그라고 말한 것만, from·to는 "이번 주" 같은 기간을 오늘 기준 yyyy-MM-dd로, limit은 개수를 말했을 때만.
+			- COMMENTS: 댓글을 찾음 ("OO가 댓글에 뭐 적었어?", "댓글에 캐시 얘기한 거"). author는 댓글 쓴 사람 닉네임, keyword는 댓글에 나올 단어.
 			- WRITE_HELP: 자기가 쓸 글의 제목·구성·초안·태그를 도와 달라고 함 ("회고 뭐부터 써야 해?").
 			- QUESTION: 개발 지식 질문과 그 밖의 모든 것.
 			- MIXED: 위 유형 둘 이상을 한 번에 요청함 ("1번 글 요약하고 비슷한 글도 찾아줘").
@@ -77,6 +78,7 @@ public class AgentService {
 	private static final String SEARCH_ARGS_PROMPT = """
 			사용자 요청에서 게시판 글 검색 조건만 뽑는다. 요청에 나온 조건만 채우고 나머지 칸은 비운다.
 			- keyword: 글 제목·본문에 그대로 나올 단어 하나 (예: "스레드 얘기하는 글" → "스레드")
+			- author: "OO가 쓴 글"처럼 글쓴이를 말했을 때 그 닉네임만 ('님'은 뺀다)
 			- tags: "OS 태그"처럼 태그라고 말한 것만
 			- from, to: "이번 주", "어제" 같은 기간을 오늘 날짜 기준 yyyy-MM-dd로
 			- limit: 개수를 말했을 때만
@@ -127,7 +129,7 @@ public class AgentService {
 		List<Tool> tools = tools();
 		Tool search = tools.stream().filter(t -> t.name().equals("search_posts")).findFirst().orElseThrow();
 		Map<String, Object> properties = new LinkedHashMap<>();
-		properties.put("type", Map.of("type", "string", "enum", List.of("READ", "SEARCH", "WRITE_HELP", "QUESTION", "MIXED")));
+		properties.put("type", Map.of("type", "string", "enum", List.of("READ", "SEARCH", "COMMENTS", "WRITE_HELP", "QUESTION", "MIXED")));
 		properties.put("postId", Map.of("type", "integer"));
 		properties.putAll(slimAll(params(search)));
 		JsonNode decision;
@@ -151,6 +153,11 @@ public class AgentService {
 				dropUnasked(args, message);
 				yield new RuleRouter.Route(Type.SEARCH, "search_posts", args);
 			}
+			case "COMMENTS" -> {
+				Map<String, Object> args = args("search_comments", decision, tools);
+				dropUnasked(args, message);
+				yield new RuleRouter.Route(Type.COMMENTS, "search_comments", args);
+			}
 			case "WRITE_HELP" -> new RuleRouter.Route(Type.WRITE_HELP, "create_post_draft", Map.of("idea", message));
 			default -> question(message);
 		};
@@ -161,8 +168,23 @@ public class AgentService {
 		return new RuleRouter.Route(Type.QUESTION, "ask_board", Map.of("question", message));
 	}
 
-	/** 모델이 프롬프트("말한 조건만")를 어기고 기간·개수를 채운다(2026-12-16: 오늘 날짜로 채워 0건). 요청에 단서가 없으면 버린다. */
-	private static void dropUnasked(Map<String, Object> args, String message) {
+	/**
+	 * 모델이 프롬프트("말한 조건만")를 어기고 기간·개수를 채운다(2026-12-16: 오늘 날짜로 채워 0건). 요청에 단서가 없으면 버린다.
+	 * 글쓴이는 요청에 그 닉네임이 그대로 있을 때만 쓴다(지어낸 이름으로 0건이 되지 않게). 닉네임을 keyword에도 넣으면 본문에서 찾게 되어 뺀다.
+	 */
+	static void dropUnasked(Map<String, Object> args, String message) {
+		if (args.get("author") instanceof String author) {
+			String name = author.strip().replaceFirst("님$", "");
+			if (name.isEmpty() || !message.replace(" ", "").contains(name.replace(" ", ""))) {
+				args.remove("author");
+			}
+			else {
+				args.put("author", name);
+				if (args.get("keyword") instanceof String keyword && keyword.strip().replaceFirst("님$", "").equals(name)) {
+					args.remove("keyword");
+				}
+			}
+		}
 		if (!TIME_WORDS.matcher(message).find()) {
 			args.remove("from");
 			args.remove("to");
@@ -222,6 +244,15 @@ public class AgentService {
 					json.path("outline").forEach(line -> sb.append("\n- ").append(line.asString("")));
 					sb.append("\n\n태그:");
 					json.path("tags").forEach(tag -> sb.append(" #").append(tag.path("name").asString("")));
+					yield sb.toString();
+				}
+				case COMMENTS -> {
+					if (json.isEmpty()) {
+						yield "조건에 맞는 댓글이 없어요.";
+					}
+					StringBuilder sb = new StringBuilder("댓글 " + json.size() + "개를 찾았어요.");
+					json.forEach(c -> sb.append("\n- [#").append(c.path("postId").asLong()).append("] ")
+							.append(c.path("author").asString("")).append(": ").append(c.path("body").asString("")));
 					yield sb.toString();
 				}
 				case SEARCH -> {
@@ -323,7 +354,7 @@ public class AgentService {
 		StringBuilder sb = new StringBuilder("""
 				너는 개발 공부 게시판의 도우미 에이전트다. 사용자의 요청을 아래 MCP 도구로 처리한다. 도구는 모두 읽기 전용이다.
 				매 차례 JSON 하나로 다음 행동을 정한다.
-				- type: 요청 유형. SEARCH(조건으로 글 찾기), READ(특정 글 읽기·요약), QUESTION(개발 공부 질문), \
+				- type: 요청 유형. SEARCH(조건으로 글 찾기), COMMENTS(댓글 찾기), READ(특정 글 읽기·요약), QUESTION(개발 공부 질문), \
 				WRITE_HELP(글쓰기 도움: 초안·태그·중복 확인), OUT_OF_SCOPE(게시판·개발 공부와 무관)
 				- action: CALL_TOOL이면 tool과 그 도구의 인자 칸만 채운다. FINISH면 answer에 답을 쓴다.
 				규칙:

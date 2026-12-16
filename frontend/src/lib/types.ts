@@ -79,7 +79,7 @@ export type PostSummaryResult = {
 };
 
 // 백엔드 AgentService.Result와 짝. check는 작성 점검(WRITE_CHECK)일 때만 온다.
-export type AgentType = "WRITE_CHECK" | "SEARCH" | "READ" | "QUESTION" | "WRITE_HELP" | "OUT_OF_SCOPE";
+export type AgentType = "WRITE_CHECK" | "SEARCH" | "COMMENTS" | "READ" | "QUESTION" | "WRITE_HELP" | "OUT_OF_SCOPE";
 
 export type AgentStep = {
   tool: string;
@@ -129,6 +129,16 @@ export type SearchHit = {
   tags: string[];
   createdAt: string;
   snippet: string;
+  match?: "KEYWORD" | "MEANING"; // MEANING: 글자는 없지만 뜻이 가까워 찾은 글
+};
+
+// search_comments 결과 한 줄. postId·postTitle은 댓글이 달린 글, 나머지는 댓글의 것
+export type CommentHit = {
+  postId: number;
+  postTitle: string;
+  author: string;
+  body: string;
+  createdAt: string;
 };
 
 // create_post_draft 결과

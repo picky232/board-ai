@@ -20,6 +20,7 @@ final class ToolFailure {
 	/** 도구 이름 → 사용자에게 보이는 기능 이름(조사 포함). 새 도구를 추가하면 여기에도 넣는다(없으면 "요청한 기능을"). */
 	private static final Map<String, String> FEATURE = Map.of(
 			"search_posts", "글 찾기를",
+			"search_comments", "댓글 찾기를",
 			"get_post", "글 불러오기를",
 			"summarize_thread", "글 요약을",
 			"ask_board", "질문 답변을",

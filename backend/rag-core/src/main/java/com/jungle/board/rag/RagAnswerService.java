@@ -2,6 +2,7 @@ package com.jungle.board.rag;
 
 import com.jungle.board.rag.PostChunkStore.ChunkHit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,15 @@ public class RagAnswerService {
 	private static final int SEARCH_CHUNKS = 10;
 	/** 근거로 넘길 최대 글 수. 평가에서 상위 2개 글이면 32/32 답이 들어 있었고, 여유로 3개. */
 	private static final int MAX_POSTS = 3;
+	/** RRF 상수. 흔히 쓰는 기본값(Elasticsearch 등). 순위 1과 2의 점수 차이를 작게 해 한쪽 검색이 혼자 정하지 못하게 한다. */
+	private static final int RRF_K = 60;
+	/** 키워드만으로 근거가 되는 word_similarity 하한. 위 비교에서 관련 문장 최대 0.788, 무관 최대 0.5, 용어 질문 0.857~1.0. */
+	private static final double KEYWORD_MIN = 0.8;
+	/**
+	 * 키워드로만 걸린 조각도 뜻이 이 거리 안이어야 근거로 쓴다. 용어만으로 찾으면 "RAG"는 글 6개가 0.8을 넘어서,
+	 * 용어만 들어 있고 질문과 먼 글이 끼지 않게 막는다. 놓치던 용어 질문은 0.387(timer_sleep)·0.412(PCID)였다.
+	 */
+	private static final double KEYWORD_MAX_DISTANCE = 0.45;
 	private static final String NO_ANSWER = "[근거부족]";
 	private static final String REFUSE = "[거절]";
 	private static final String OUT_OF_SCOPE = "[범위밖]";
@@ -141,7 +151,7 @@ public class RagAnswerService {
 			return cached.withTiming(true, millisSince(start));
 		}
 
-		Map<Long, List<ChunkHit>> posts = topPosts(search.search(question, SEARCH_CHUNKS));
+		Map<Long, List<ChunkHit>> posts = topPosts(search.searchBoth(question, SEARCH_CHUNKS));
 		Answer answer = posts.isEmpty() ? general(question, english, List.of(), listener)
 				: generate(question, english, posts, listener);
 		// 답이 나온 것만 캐시한다. 모델의 거절·범위 밖 판단은 한 번 틀리면 글이 바뀔 때까지 고정되므로 다시 묻게 둔다.
@@ -151,18 +161,44 @@ public class RagAnswerService {
 		return answer.withTiming(false, millisSince(start));
 	}
 
-	/** 조각을 글 단위로 묶어 가까운 글부터 최대 3개. 거리가 기준보다 먼 글은 관련 없는 글로 보고 뺀다. */
-	private Map<Long, List<ChunkHit>> topPosts(List<ChunkHit> hits) {
-		Map<Long, List<ChunkHit>> posts = new LinkedHashMap<>();
-		for (ChunkHit hit : hits) {
-			if (hit.distance() > maxDistance) {
-				break; // 거리순 정렬이라 뒤는 더 멀다
+	/**
+	 * 하이브리드 검색: 벡터 순위와 키워드 순위를 RRF(점수 = Σ 1/(60+순위))로 합치고, 글 단위로 묶어 최대 3개.
+	 * 근거로 쓰는 조각은 거리가 기준 안(뜻이 가까움)이거나, 키워드가 거의 그대로 들어 있고(0.8 이상) 거리도 0.45 안인 것만이다.
+	 * 2026-12-16 비교: "timer_sleep", "PCID"처럼 짧은 용어 질문은 벡터 1등이 정답인데도 거리가 0.387·0.412라 잘려서
+	 * 근거 없음이 됐다(키워드 8문항 6/8 → 8/8). 기존 43문항은 3위 안 32/32 그대로, 무관 질문에 새로 붙는 근거 없음.
+	 * 키워드 점수는 문장형 관련 질문 최대 0.788, 무관 질문 최대 0.5였다. 리랭커(모델 호출)는 순위 이득 없이 2.1초가 늘어 넣지 않았다.
+	 */
+	private Map<Long, List<ChunkHit>> topPosts(RagSearchService.Both found) {
+		Map<String, Double> score = new LinkedHashMap<>();
+		Map<String, ChunkHit> passed = new LinkedHashMap<>();
+		for (int i = 0; i < found.vector().size(); i++) {
+			ChunkHit hit = found.vector().get(i);
+			score.merge(key(hit), 1.0 / (RRF_K + i + 1), Double::sum);
+			if (hit.distance() <= maxDistance) {
+				passed.put(key(hit), hit);
 			}
+		}
+		for (int i = 0; i < found.keyword().size(); i++) {
+			PostChunkStore.KeywordHit hit = found.keyword().get(i);
+			score.merge(key(hit.chunk()), 1.0 / (RRF_K + i + 1), Double::sum);
+			if (hit.similarity() >= KEYWORD_MIN && hit.chunk().distance() <= KEYWORD_MAX_DISTANCE) {
+				passed.putIfAbsent(key(hit.chunk()), hit.chunk());
+			}
+		}
+		List<ChunkHit> ranked = passed.values().stream()
+				.sorted(Comparator.comparingDouble((ChunkHit hit) -> -score.get(key(hit))))
+				.toList();
+		Map<Long, List<ChunkHit>> posts = new LinkedHashMap<>();
+		for (ChunkHit hit : ranked) {
 			if (posts.containsKey(hit.postId()) || posts.size() < MAX_POSTS) {
 				posts.computeIfAbsent(hit.postId(), id -> new ArrayList<>()).add(hit);
 			}
 		}
 		return posts;
+	}
+
+	private static String key(ChunkHit hit) {
+		return hit.postId() + ":" + hit.chunkIndex();
 	}
 
 	private Answer generate(String question, boolean english, Map<Long, List<ChunkHit>> posts, Listener listener) {
@@ -224,9 +260,9 @@ public class RagAnswerService {
 		StringBuilder sb = new StringBuilder();
 		posts.forEach((postId, chunks) -> {
 			sb.append('<').append(tag).append(" id=\"").append(postId).append("\">\n");
-			for (ChunkHit chunk : chunks) {
-				sb.append(chunk.content()).append('\n');
-			}
+			// 고를 때는 거리순이지만, 넘길 때는 글 안 순서대로 둬야 모델이 원문 흐름대로 읽는다
+			chunks.stream().sorted(Comparator.comparingInt(ChunkHit::chunkIndex))
+					.forEach(chunk -> sb.append(chunk.content()).append('\n'));
 			sb.append("</").append(tag).append(">\n\n");
 		});
 		sb.append(PromptFence.guard(tag)).append("\n\n"); // 자료 바로 뒤에 다시 못 박는다(PromptFence 참고)

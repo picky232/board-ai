@@ -7,6 +7,9 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -43,18 +46,22 @@ public class PostService {
 	}
 
 	/**
-	 * 키워드(제목·본문 부분 일치), 태그(전부 포함, 대소문자 무시), 기간 [from, until)으로 최신순 검색. 조건이 없으면 최신 글 목록.
+	 * 키워드(띄어 쓴 단어마다 제목·본문 부분 일치, 모든 단어 포함 — "스레드 동기화"가 "스레드 간 동기화" 글도 찾게), 글쓴이(닉네임 일치, 대소문자 무시),
+	 * 태그(전부 포함, 대소문자 무시), 기간 [from, until)으로 최신순 검색. 조건이 없으면 최신 글 목록.
 	 * null 조건은 WHERE에서 빼고 조립한다. "? IS NULL OR ..."로 null을 넘기면 Postgres가 타입을 못 정한다.
 	 * shortcut: ILIKE와 unnest는 인덱스를 못 탄다. 글이 수만 개가 되면 pg_trgm·GIN 인덱스를 붙인다.
 	 */
-	public List<Post> search(String keyword, List<String> tags, Instant from, Instant until, int limit) {
+	public List<Post> search(String keyword, String author, List<String> tags, Instant from, Instant until, int limit) {
 		StringBuilder sql = new StringBuilder("SELECT id FROM posts WHERE TRUE");
 		List<Object> params = new ArrayList<>();
-		if (keyword != null && !keyword.isBlank()) {
-			String pattern = "%" + keyword.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+		for (String pattern : likePatterns(keyword)) {
 			sql.append(" AND (title ILIKE ? ESCAPE '\\' OR body ILIKE ? ESCAPE '\\')");
 			params.add(pattern);
 			params.add(pattern);
+		}
+		if (author != null && !author.isBlank()) {
+			sql.append(" AND lower(author) = lower(?)");
+			params.add(author.strip());
 		}
 		List<String> wanted = normalizeTags(tags).stream().map(t -> t.toLowerCase(Locale.ROOT)).toList();
 		if (!wanted.isEmpty()) {
@@ -75,6 +82,43 @@ public class PostService {
 		return posts.findAllById(ids).stream()
 				.sorted(Comparator.comparing((Post p) -> ids.indexOf(p.getId())))
 				.toList();
+	}
+
+	/**
+	 * 댓글을 작성자(닉네임 일치, 대소문자 무시)·키워드(띄어 쓴 단어마다 댓글 본문 부분 일치)로 최신순 검색. 댓글이 달린 글을 함께 준다.
+	 * shortcut: comments.author·body에 인덱스가 없어 전체를 훑는다. 댓글이 수만 개가 되면 author 인덱스와 pg_trgm·GIN 인덱스를 붙인다.
+	 */
+	public List<CommentHit> searchComments(String author, String keyword, int limit) {
+		StringBuilder sql = new StringBuilder("SELECT id FROM comments WHERE TRUE");
+		List<Object> params = new ArrayList<>();
+		for (String pattern : likePatterns(keyword)) {
+			sql.append(" AND body ILIKE ? ESCAPE '\\'");
+			params.add(pattern);
+		}
+		if (author != null && !author.isBlank()) {
+			sql.append(" AND lower(author) = lower(?)");
+			params.add(author.strip());
+		}
+		sql.append(" ORDER BY created_at DESC, id DESC LIMIT ?");
+		params.add(limit);
+		List<Long> ids = jdbc.sql(sql.toString()).params(params).query(Long.class).list();
+		Map<Long, Comment> found = comments.findAllById(ids).stream()
+				.collect(Collectors.toMap(Comment::getId, Function.identity()));
+		Map<Long, Post> parents = posts.findAllById(found.values().stream().map(Comment::getPostId).distinct().toList())
+				.stream()
+				.collect(Collectors.toMap(Post::getId, Function.identity()));
+		return ids.stream().map(found::get).map(c -> new CommentHit(parents.get(c.getPostId()), c)).toList();
+	}
+
+	/** 띄어 쓴 단어마다 ILIKE 패턴 하나. 사용자가 쓴 %·_·\\는 글자 그대로 찾게 이스케이프한다. */
+	private static List<String> likePatterns(String keyword) {
+		List<String> patterns = new ArrayList<>();
+		for (String word : keyword == null ? new String[0] : keyword.strip().split("\\s+")) {
+			if (!word.isEmpty()) {
+				patterns.add("%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+			}
+		}
+		return patterns;
 	}
 
 	/** 게시판에 쓰인 태그를 많이 쓰인 순으로. AI 태그 추천이 기존 태그를 고르게 할 때 쓴다. */
@@ -124,5 +168,8 @@ public class PostService {
 	}
 
 	public record PostThread(Post post, List<Comment> comments) {
+	}
+
+	public record CommentHit(Post post, Comment comment) {
 	}
 }

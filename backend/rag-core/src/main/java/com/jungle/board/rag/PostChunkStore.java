@@ -67,11 +67,36 @@ public class PostChunkStore {
 				.list();
 	}
 
+	/**
+	 * 키워드 검색: 질문과 글자 3개 묶음(trigram)이 가장 많이 겹치는 조각 k개. similarity는 0~1(word_similarity).
+	 * 두 검색 결과를 합칠 때 화면에 같은 잣대로 보여 주도록 질문 벡터와의 거리도 같이 계산한다.
+	 * shortcut: 조각 전체를 훑는다(41개라 1ms 안쪽). 조각이 수만 개가 되면 GIN trigram 인덱스와 <% 연산자로 후보를 먼저 줄인다.
+	 */
+	@Transactional(readOnly = true)
+	public List<KeywordHit> keywordSearch(float[] queryVector, String text, int k) {
+		return jdbc.sql("""
+				SELECT c.post_id, p.title, c.chunk_index, c.content,
+				       c.embedding <=> ?::vector AS distance, word_similarity(?, c.content) AS similarity
+				FROM post_chunks c
+				JOIN posts p ON p.id = c.post_id
+				ORDER BY similarity DESC
+				LIMIT ?
+				""")
+				.params(toVectorLiteral(queryVector), text, k)
+				.query((rs, rowNum) -> new KeywordHit(new ChunkHit(rs.getLong("post_id"), rs.getString("title"),
+						rs.getInt("chunk_index"), rs.getString("content"), rs.getDouble("distance")),
+						rs.getDouble("similarity")))
+				.list();
+	}
+
 	/** float[] → pgvector가 읽는 문자열 "[0.1, 0.2, ...]" */
 	private static String toVectorLiteral(float[] vector) {
 		return Arrays.toString(vector);
 	}
 
 	public record ChunkHit(long postId, String title, int chunkIndex, String content, double distance) {
+	}
+
+	public record KeywordHit(ChunkHit chunk, double similarity) {
 	}
 }
