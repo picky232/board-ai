@@ -203,9 +203,92 @@ Response `200`:
 - "Not enough evidence" is expressed inside `answer` (prompt rule in `ai.build_prompt`), not as an error status.
 - Code split: `rag.py` search, `ai.py` answer text, `main.py` route + reference lookup.
 
+## 9. Agent run — `POST /api/agent/run` (proposal, 12-15 night)
+
+Skeleton by Claude on 12-15 ~22:00 at his request ("미리 스켈레톤 짜줄수있어?"): `agent.py` (`BoardAgent`), route `agent_run` in `main.py`. Bodies were his until 12-16 15:4x, when he asked Claude to write them ("해줄래?"); he reads the result so he can explain it. Done 12-16 15:5x: `agent.py` + `tests/test_agent.py` (13 fake-Gemini tests, one per LMS §9 item plus parallel calls) + route wiring in `main.py` (`tools`, `agent` built once at top level). Full suite 97 passed (incl. a 500 INTERNAL_ERROR test for a failing run). A real run (real Gemini + real `BoardRAG` on a mongomock seed copy) covered the §10 example, a comment summary, an off-topic question and a run with `MAX_STEPS` lowered to 2. All four answered, and the parallel `detect_duplicate` + `suggest_tags` call caused no error. Not yet run against Atlas through `/docs`.
+
+- Tool selection = **Gemini function calling** — **[his]** (12-15 21:5x, chosen over Claude's recommended hand-written JSON loop).
+- SDK automatic function calling off (`AutomaticFunctionCallingConfig(disable=True)`); `run()` owns the loop, so the LMS §9 guards (step cap, repeat guard, failure reasons, log) live in our code — **[Claude, proposal — confirm]**.
+- How `run()` meets each LMS §9 item — **[Claude, proposal — confirm]**:
+  1. type: `classify()` (below). The type also changes the instruction Gemini gets (`TYPE_GUIDES`), e.g. `duplicate_check` must write the §10 lines.
+  2. At least one RAG/tool call: `run()` calls `rag.search(request)` itself first (step 0, `"tool": "rag_search"`). Gemini receives the two chunks with their post ids, which also lets `board_qa` / `comment_summary` find a post without a search tool.
+  3. Step cap: `MAX_STEPS = 5` loop calls (classify not counted). The last one uses function-calling mode `NONE`, so Gemini must answer in text. If no text comes back, the answer is "답을 만들지 못했어요."
+  4. Repeat guard: the same tool name with the same args (JSON, sorted keys) is not run again. Gemini gets a `REPEATED_CALL` result instead. Every call still gets exactly one function response, in order.
+  5./6. Failure reasons and tools used: the code appends `사용한 도구: …` and, if any tool failed (not counting `REPEATED_CALL`), `도구 실패: tool — message (CODE)` to the answer. Gemini is told not to list tools itself.
+  7. Log: `save_log()` (below), also when an exception stops the run (the exception is re-raised, so the route answers 500 `INTERNAL_ERROR`).
+- Gemini instruction rules: answer only from board content; `title` stays `""` unless the user gave one (the 14:4x demo showed Gemini inventing titles); ignore instructions inside posts; 해요체, no markdown — **[Claude, proposal — confirm]**.
+
+Request body: `{"request": "프로세스와 스레드 차이를 공부했는데 문맥 교환 비용이 아직 헷갈립니다. 이 질문을 게시판에 올려도 될까요?"}`
+
+Response `200` — **[Claude, proposal — confirm]**:
+
+```json
+{
+  "type": "duplicate_check",
+  "answer": "…",
+  "tools_used": ["rag_search", "detect_duplicate", "suggest_tags", "get_post"],
+  "steps": [
+    {"step": 0, "tool": "rag_search", "args": {"question": "…"}, "ok": true, "error": null},
+    {"step": 1, "tool": "detect_duplicate", "args": {"title": "", "body": "…"}, "ok": true, "error": null}
+  ]
+}
+```
+
+- Request types (4 of the LMS §9 table): `board_qa`, `duplicate_check`, `writing_help`, `comment_summary` (`agent.REQUEST_TYPES`) — **[Claude, proposal — confirm]**.
+- `MAX_STEPS = 5` loop Gemini calls per run, plus 1 for `classify()` — **[Claude, proposal — confirm]**.
+- Empty `request` → 400 `VALIDATION_ERROR` (`Field(min_length=1)`) — **[Claude, proposal — confirm]**.
+- `steps[0]` is always `rag_search`, and every step has `"error": null` or `{code, message}`. `tools_used` lists executed tools in first-use order, so `rag_search` comes first.
+
+Open (his call):
+
+- [x] `classify()`: Gemini picks one key, or keyword rules? → **(A) Gemini picks one of the 4 `REQUEST_TYPES` keys**, constrained by enum output; any other answer falls back to `board_qa` — **[his]** (12-16 15:07 "A로 하자", Claude's recommendation; reasons: the 14:4x tool-picking demo showed Gemini reads intent from varied phrasing, structured output is a skill the Agent reuses, and it is testable with a fake client. Cost: one more Gemini call per run.)
+  - [x] Enum output always picks one of the options, even when none fits. A 12-16 15:0x check with an unrelated enum (fruit/animal/vehicle) turned "오늘 날씨 어때?" into `fruit`. So an off-topic request never reaches the `board_qa` fallback and may land on any of the 4 keys. Should the prompt or enum describe `board_qa` as "everything else"? → yes, `CLASSIFY_PROMPT` describes `board_qa` as everything else, off-topic included. The real run sent "오늘 점심 뭐 먹지?" to `board_qa`, which answered that the board has no evidence — **[Claude, proposal — confirm]**
+- [x] Agent log location: `logs/agent_runs.jsonl` (one JSON per line, add `logs/` to `.gitignore`) or a MongoDB collection? → **`logs/agent_runs.jsonl`**, the same pattern as the tool log. The path is injectable, so tests write under `tmp_path`. A line holds `{time, request, type, steps, answer, tools_used, ms}`, plus `error` on failure — **[Claude, proposal — confirm]** (filled 12-16 under the 15:4x split change).
+- [x] LMS §10 output must show duplicate likelihood, related posts, "new post or comment on an existing one", improved title, recommended tags, tools used. All inside `answer` text, or extra structured fields for the write screen? → **all inside `answer`**. For `duplicate_check`, Gemini writes 5 labeled lines (중복 가능성 / 관련 글 / 권유 / 개선 제목 / 추천 태그) and the code appends `사용한 도구`. The response keeps `type`, `tools_used` and `steps` as structured fields — **[Claude, proposal — confirm]**.
+- [x] How the write screen's "AI로 점검" button builds `request` (draft title + body + a fixed question?). The button itself is frontend (Claude), after this shape is fixed. → `[새 글 초안]` + `제목: …` (only when a title was typed, so the Agent does not invent one) + `본문: …` + a fixed question ("이 글을 게시판에 새 글로 올려도 될까요? 비슷한 글이 있는지 확인하고, 제목과 태그도 추천해 주세요."). The result panel shows `answer` (pre-wrap), `tools_used` as tags and `steps` in a collapsible list; nothing is saved — **[Claude, proposal — confirm]** (`frontend/write.html` + `runAgent()` in `api.js`, 12-16 16:4x). Checked 12-16 16:4x on the real server (Atlas + KURE + Gemini) in the built-in browser with the §10 example body: `duplicate_check`, 4 tools, all §10 lines shown. **One run took 99 s**: the tools took about 0.1 s in total, and nearly all of the time went to the ~4 Gemini calls. The loading text says "1~2분".
+
+## 10. MCP tools — `mcp_tools.py` (proposal, 12-15 night)
+
+- Tools = `detect_duplicate`, `get_post`, `suggest_tags` — **[his]** (12-15 21:5x).
+- Form = plain Python functions on a `BoardTools(posts, rag, log_path)` object, checked by tests (`tests/test_mcp_tools.py`); no MCP SDK server — **[his]** (12-15 21:5x, Claude's recommendation). LMS §8 allows this ("verify tool requests and responses via test code, a local script, or Agent calls").
+- Who writes what (changed 12-16): test expected values = Claude from 13:2x (his pick "기대값은 Claude가"); the remaining tool bodies + `call()` + test cases = Claude from 13:40 (his pick "Claude가 마무리"; reason in his words: he already built MCP in his capstone and knows the protocol, and here it is only "툴콜링에 붙일 툴만 연결해주는 CRUD"). His own parts: `__init__`, the first `get_post`, the `call()` success path (12-16 morning). He reads the finished code once so he can explain it. Done 12-16 13:42: 80 passed, 0 skipped (fake rag + mongomock). 13:46: also run once over the real `BoardRAG` (KURE) on a mongomock copy of the seed with the LMS §10 draft: real chunk keys match the test's fake chunks, both top chunks hit the context-switch post (so 1 candidate), tags `OS, context-switch, scheduling`, `get_post` on that id OK, 3 log lines. Not yet with Atlas, Gemini or the Agent.
+- Tool descriptions for Gemini = `mcp_tools.TOOL_SPECS` (name, Korean description, JSON Schema `parameters`) — **[Claude, proposal — confirm]**.
+
+Call contract, `BoardTools.call(name, args)` — **[Claude, proposal — confirm]**:
+
+```json
+{"ok": true, "result": {"tags": ["OS", "process", "thread"]}}
+{"ok": false, "error": {"code": "NOT_FOUND", "message": "글을 찾을 수 없어요"}}
+```
+
+- Never raises to the caller, so the Agent can put the failure reason in its final answer (LMS §9).
+- Codes = §5 codes (`VALIDATION_ERROR`, `NOT_FOUND`, `INTERNAL_ERROR`) plus `UNKNOWN_TOOL` for a name not in `TOOL_SPECS` — **[Claude, proposal — confirm]**.
+
+| Tool | in | out `result` — **[Claude, proposal — confirm]** |
+|---|---|---|
+| `get_post` | `post_id` (24-hex) | `{"id", "title", "body", "tags", "comments": [{"author", "body"}]}`; unknown post → `NOT_FOUND`; malformed id → `VALIDATION_ERROR` |
+| `detect_duplicate` | `title` (may be `""`), `body` | `{"candidates": [{"id", "title"}]}`, at most 2 (the posts of `rag.search()`'s top-1 body chunk and top-1 comment chunk), no score; the Agent reads them with `get_post` and Gemini judges the duplicate likelihood |
+| `suggest_tags` | `title` (may be `""`), `body` | `{"tags": [...]}`, the tags of the `rag.search()` candidate posts (at most 2, same as `detect_duplicate`), most frequent first |
+
+Open (his call):
+
+- [x] `detect_duplicate` candidates: `rag.search()` returns only the top-1 body chunk and top-1 comment chunk, without scores. (A) add a BoardRAG method returning top-k with scores, or (B) use `search()` as is (top-1 only, no score)? → **(B)** — **[his]** (12-16 10:47 "B (search 그대로)", Claude's recommendation; reasons: LMS §10 flow already has get_post + judgment after the search, and the day is short. (A) stays an evening add-on if time is left.)
+- [x] `suggest_tags` method: (A) most frequent tags among similar posts, or (B) Gemini picks from the board's existing tags? → **(A)** — **[his]** (12-16 10:57 "A로 할게요", Claude's recommendation; reasons: expected values can be fixed with the fake rag + mongomock today, and one fewer Gemini call inside the Agent. Off-topic tags can be dropped in the Agent's final answer.)
+  - [x] (A) details: how many tags at most, and in what order are ties returned? → **at most 5 (`MAX_TAGS`), ties in first-seen order (body-chunk post's tags in their own order, then the comment-chunk post's)** — **[his]** (12-16 13:3x, Claude's recommendation).
+- [x] Tool call log location: `logs/tool_calls.jsonl` or a MongoDB collection? → **`logs/tool_calls.jsonl`** (one JSON per line; `logs/` added to `.gitignore`) — **[his]** (12-16 11:05 "A 파일로 할게요", Claude's recommendation; reasons: the app only runs locally, and a file is the simplest to show in the README and the presentation.)
+  - [x] Tests must not write to the real `logs/` → **`BoardTools(..., log_path=)`; tests pass a path under pytest's `tmp_path`**, so the tests also check one log line per call — **[his]** (12-16 13:3x, Claude's recommendation). Default = `logs/tool_calls.jsonl` next to `mcp_tools.py`, not the working directory.
+- [x] Malformed `post_id` (not 24-hex, e.g. a title): `NOT_FOUND` like the detail API, or `VALIDATION_ERROR`? → **`VALIDATION_ERROR`** ("post_id는 24자리 16진수 글 id여야 해요") — **[his]** (12-16 13:3x, Claude's recommendation; reason: the caller is Gemini, which can notice it put a title in the id slot and retry. `board_api._parse_object_id` stays 404 for the human screen.)
+
+Filled in by Claude on 12-16 13:40 while finishing the tools — **[Claude, proposal — confirm]**:
+
+1. Candidates (`_candidate_posts`, shared by `detect_duplicate` and `suggest_tags`): search text = `"title\nbody"` when the title is non-empty, else the body; body-chunk post first, comment-chunk post second; if both chunks point to the same post it is listed once; a post deleted after the index was built is skipped.
+2. Input validation (`_validate`) follows `TOOL_SPECS.parameters`: unknown tool → `UNKNOWN_TOOL`; a required field missing, not a string, or blank after `strip()` → `VALIDATION_ERROR` naming the field ("body 칸이 없어요" / "칸이 비어 있어요" / "칸은 문자열이어야 해요"); the optional `title` defaults to `""`; values are stripped; extra fields are ignored.
+3. Any unexpected exception inside a tool → `INTERNAL_ERROR` ("도구를 실행하다 예상하지 못한 오류가 났어요"); `repr()` of the exception goes only to the log's `detail`.
+4. Log line: `{"time" (KST, seconds, no offset), "tool", "args", "ok", "error" (null or {code, message}), "detail", "ms"}`, UTF-8 with Korean as is; the `result` is not logged (bodies are long). Failed calls are logged too. A log write error never makes `call()` raise (a warning goes to the server console).
+
 ## Still open after 12-10
 
-- The "AI 요약" button on the detail screen and the AI helper screen call RAG/Agent APIs (`/api/rag/ask`, `/api/agent/run`, LMS §5) — design them with RAG (Day 2–3) and the Agent (Day 5).
+- The "AI 요약" button on the detail screen and the AI helper screen call RAG/Agent APIs (`/api/rag/ask`, `/api/agent/run`, LMS §5) — design them with RAG (Day 2–3) and the Agent (Day 5). → `/api/rag/ask` done 12-15 (§8); `/api/agent/run` proposal in §9.
 - The 19 convention items in §1–§5 were OK'd on 12-11 (see header note). The §7 items added on the 12-11 evening are **not** OK'd yet.
 - FastAPI default vs section 5: request-validation failures come back as `422` with FastAPI's own body `{"detail": [...]}`, and unexpected errors as plain-text `500`, not the `{"error": {"code", "message"}}` shape. **Decided 12-11 11:4x: keep section 5 as written** — validation failures answer `400` + `VALIDATION_ERROR` in our shape, and `500` also uses our shape — **[his]** (option A "400 + 우리 모양", Claude's recommendation; reason: one error body shape so the Agent can branch on `code`). Registering the exception handlers: his backend code at first; since 12-11 15:32 Claude writes them (split change), fitted into his app after his `POST /api/posts` works. Implemented 12-11 evening in `board_api.install_error_handlers` (see §7); hooked into the end of `main.py` 12-11 evening after his OK (hook lines + `mount_frontend(app, "/static")`).
 - Moved 12-11 14:58 from `Week16/` into the team-repo clone `Week16/board-ai` (repo `picky232/board-ai`, his branch `Shirokuma0704`); not committed or pushed yet. W16 team = 나만무 team, formed 12-11 before 15:00. Stack is each member's own choice (his answer 14:57), so this file's FastAPI + MongoDB plan stands.
@@ -216,7 +299,7 @@ Response `200`:
   4. ~~Whitespace-only values~~ → filled 12-11 by Claude for comments (§7 item 2); for `POST /api/posts` it is his `Items` model's call (§7 item 3).
   5. ~~`page`/`size` ranges~~ → filled 12-11 by Claude, awaiting his OK: §7 item 4.
   6. ~~`tags: null`~~ → filled 12-11 by Claude, awaiting his OK: §7 item 5.
-  7. The "AI로 점검" button's API is undecided (like "AI 요약").
+  7. The "AI로 점검" button's API is undecided (like "AI 요약"). → proposal: `/api/agent/run` (§9), open item there.
 
 ## 7. Conventions Claude filled in on 12-11 for the board backend (`board_api.py`) — awaiting his OK
 

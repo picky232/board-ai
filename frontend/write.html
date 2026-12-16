@@ -44,12 +44,26 @@
 
       <div class="form-actions">
         <button type="submit" class="primary" id="submit-button">저장</button>
-        <!-- TODO(Day 5): "AI로 점검" 버튼 (과제 통합 시나리오). Agent가 비슷한 글·중복 가능성·추천 제목/태그를 알려 줘요.
-             /api/agent/run 요청·응답 모양을 api-design.md에 정한 뒤 disabled를 풀고 연결해요. -->
-        <button type="button" id="check-button" disabled>AI로 점검</button>
-        <span class="badge">준비 중 (Day 5)</span>
+        <!-- "AI로 점검" (과제 10절 통합 시나리오, 12-16 연결): 지금 쓴 제목·본문을 Agent(/api/agent/run)에 보내서
+             중복 가능성, 관련 글, 새 글/댓글 권유, 개선 제목, 추천 태그, 사용한 도구를 받아요. 저장은 하지 않아요. -->
+        <button type="button" id="check-button">AI로 점검</button>
       </div>
     </form>
+
+    <!-- 점검 결과 칸이에요. 처음엔 숨겨 두고, 버튼을 누르면 보여 줘요. -->
+    <section id="check-result" hidden>
+      <h2>AI 점검 결과</h2>
+      <!-- answer-box는 줄바꿈을 그대로 보여 주는(pre-wrap) 칸이라, 태그 사이에 줄바꿈·들여쓰기를 넣지 않았어요. -->
+      <div id="check-answer" class="card answer-box"></div>
+      <div class="card">
+        <p class="muted">사용한 도구</p>
+        <div id="check-tools"></div>
+        <details>
+          <summary class="muted">실행 단계 자세히 보기</summary>
+          <ol id="check-steps" class="ref-list"></ol>
+        </details>
+      </div>
+    </section>
   </main>
 
   <script src="api.js"></script>
@@ -92,6 +106,62 @@
         // 400이면 서버 문구(어느 칸이 문제인지), 그 밖에는 서버 문구나 네트워크 실패 문구예요.
         showMessage(messageBox, err.message, "error");
         submitButton.disabled = false;
+      }
+    });
+
+    // ---- AI로 점검 (api-design §9 /api/agent/run) ----
+    // 지금 쓴 제목·본문으로 "올려도 될까요?" 요청 문장을 만들어 Agent에 보내요.
+    // 요청 문장 모양 — [Claude 제안, 확인 필요]: 제목은 쓴 경우에만 넣어요. 안 쓴 제목을 Agent가 지어내지 않게요.
+
+    const checkButton = document.getElementById("check-button");
+    const checkResult = document.getElementById("check-result");
+    const checkAnswer = document.getElementById("check-answer");
+    const checkTools = document.getElementById("check-tools");
+    const checkSteps = document.getElementById("check-steps");
+
+    function buildCheckRequest(title, body) {
+      const lines = ["[새 글 초안]"];
+      if (title) lines.push(`제목: ${title}`);
+      lines.push(`본문: ${body}`, "", "이 글을 게시판에 새 글로 올려도 될까요? 비슷한 글이 있는지 확인하고, 제목과 태그도 추천해 주세요.");
+      return lines.join("\n");
+    }
+
+    // 실행 단계 한 줄: "detect_duplicate — 성공" 또는 "get_post — 실패: 글을 찾을 수 없어요 (NOT_FOUND)"
+    function renderSteps(steps) {
+      checkSteps.replaceChildren();
+      (steps || []).forEach((step) => {
+        const status = step.ok
+          ? "성공"
+          : `실패: ${step.error ? `${step.error.message} (${step.error.code})` : "이유 없음"}`;
+        checkSteps.append(makeEl("li", null, `${step.tool} — ${status}`));
+      });
+    }
+
+    checkButton.addEventListener("click", async () => {
+      hideMessage(messageBox);
+      const title = titleInput.value.trim();
+      const body = bodyInput.value.trim();
+      if (!body) {
+        showMessage(messageBox, "점검하려면 본문을 먼저 적어 주세요.", "error");
+        return;
+      }
+
+      checkButton.disabled = true; // 결과가 오기 전에 또 눌러서 Gemini를 두 번 부르는 걸 막아요.
+      checkResult.hidden = false;
+      checkAnswer.replaceChildren(makeEl("span", "muted", "AI가 비슷한 글을 찾고 점검하는 중이에요… (1~2분쯤 걸려요. Gemini를 여러 번 불러서 그래요)"));
+      checkTools.replaceChildren();
+      checkSteps.replaceChildren();
+
+      try {
+        const result = await runAgent(buildCheckRequest(title, body));
+        checkAnswer.textContent = result.answer;
+        checkTools.replaceChildren(renderTags(result.tools_used));
+        renderSteps(result.steps);
+      } catch (err) {
+        checkAnswer.replaceChildren(makeEl("span", "muted", "점검 결과를 받지 못했어요."));
+        showMessage(messageBox, err.message, "error");
+      } finally {
+        checkButton.disabled = false;
       }
     });
   </script>

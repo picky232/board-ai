@@ -1,10 +1,12 @@
 from fastapi import FastAPI
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pymongo import MongoClient
 import os
 from datetime import datetime
 
 import ai
+from agent import BoardAgent
+from mcp_tools import BoardTools
 from rag import BoardRAG
 
 
@@ -16,6 +18,11 @@ client = MongoClient(f"mongodb+srv://{user}:{password}@{host}/")
 posts = client["board"]["posts"]
 
 rag = BoardRAG(posts)
+
+# MCP 도구와 Agent도 rag처럼 서버가 켜질 때 한 번만 만들어요 (12-16 Claude 연결, 상철님 선택으로 Agent는 Claude 작성)
+# 만들 때는 재료를 담기만 해요. Gemini·검색은 요청이 올 때 run() 안에서 불러요
+tools = BoardTools(posts, rag)
+agent = BoardAgent(tools, rag, ai.client)
 
 class Items(BaseModel):
     title: str
@@ -90,6 +97,25 @@ def ask(req: AskRequest) -> dict:
     result["answer"] = answer
     result["references"] = ref
     return result
+
+
+# ---- Agent API (/api/agent/run) — 뼈대 12-15 밤, 몸통 12-16 Claude 작성 (상철님 선택으로 분담 변경) ----
+# tools·agent 객체는 위쪽 맨 바깥에서 만들어 둔 걸 써요
+# 계약: api-design.md §9 (Agent), §10 (MCP 도구)
+
+
+class AgentRequest(BaseModel):
+    request: str = Field(min_length=1)  # 빈 요청은 400 VALIDATION_ERROR (board_api의 에러 처리가 우리 모양으로 바꿔요)
+
+
+@app.post("/api/agent/run")
+def agent_run(req: AgentRequest) -> dict:
+    """자연어 요청 하나 → BoardAgent 객체의 run() 결과
+
+    out: {"type": 요청 유형, "answer": 최종 답, "tools_used": [도구 이름, ...], "steps": [단계 기록, ...]}
+    Gemini 호출이 실패하면 run()이 로그를 남기고 예외를 던져요 → board_api 에러 처리가 500 INTERNAL_ERROR로 답해요
+    """
+    return agent.run(req.request)
 
 # ---- 나머지 게시판 API · 에러 처리 · 프론트 연결 (board_api.py, Claude 작성) ----
 from board_api import create_router, install_error_handlers, mount_frontend

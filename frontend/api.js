@@ -99,6 +99,14 @@ function askRag(question) {
   return apiRequest("/api/rag/ask", { method: "POST", body: JSON.stringify({ question }) });
 }
 
+// ---- Agent API (api-design §9) ----
+
+// §9 Agent: { request } → { type, answer, tools_used, steps }
+// Gemini를 4~5번 불러서 1~2분쯤 걸려요 (12-16 Atlas 서버에서 잰 값: 99초. 도구 실행은 다 합쳐 0.1초 정도고 대부분 Gemini 시간이에요).
+function runAgent(request) {
+  return apiRequest("/api/agent/run", { method: "POST", body: JSON.stringify({ request }) });
+}
+
 // ---- 화면 도우미 ----
 
 // "2026-08-05T09:30:00" → "2026-08-05 09:30"

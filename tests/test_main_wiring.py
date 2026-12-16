@@ -39,6 +39,7 @@ def _fake_rag_modules():
     """main.py가 import할 ai·rag 자리에 끼울 가짜 모듈 두 개예요."""
     fake_ai = types.ModuleType("ai")
     fake_ai.generate_answer = lambda question, body_top, comment_top: "가짜 답변"
+    fake_ai.client = None  # main.py가 BoardAgent에 ai.client를 넘길 자리예요. 이 파일은 Gemini를 부르지 않아요
     fake_rag = types.ModuleType("rag")
     fake_rag.BoardRAG = _FakeBoardRAG
     return fake_ai, fake_rag
@@ -122,3 +123,44 @@ def test_프론트가_붙어_있음(client, main_module):
 def test_없는_주소도_우리_에러_모양(client):
     res = client.get("/api/does-not-exist")
     assert res.status_code == 404 and res.json()["error"]["code"] == "NOT_FOUND"
+
+
+# ---- Agent API 연결 (12-16 Claude 추가) ----
+# 여기서는 Gemini가 없어서(ai.client=None) run()을 가짜로 바꿔 끼우고 "주소 → run() → 응답" 연결만 봐요.
+# run() 자체는 tests/test_agent.py가 가짜 Gemini로 시험해요.
+
+def test_Agent는_main의_도구로_만들어져요(main_module):
+    assert main_module.agent.tools is main_module.tools
+    assert main_module.tools.posts is main_module.posts
+
+
+def test_Agent_API는_run_결과를_그대로_돌려줘요(client, main_module, monkeypatch):
+    seen = {}
+
+    def fake_run(request):
+        seen["request"] = request
+        return {"type": "board_qa", "answer": "답", "tools_used": ["rag_search"], "steps": []}
+
+    monkeypatch.setattr(main_module.agent, "run", fake_run)
+    res = client.post("/api/agent/run", json={"request": "프로세스와 스레드 차이가 뭐야?"})
+
+    assert res.status_code == 200
+    assert res.json() == {"type": "board_qa", "answer": "답", "tools_used": ["rag_search"], "steps": []}
+    assert seen["request"] == "프로세스와 스레드 차이가 뭐야?"
+
+
+def test_Agent_run이_예외를_던지면_500_우리_모양(main_module, monkeypatch):
+    # Gemini가 실패하면 run()은 로그를 남기고 예외를 다시 던져요. 그때 응답이 §5 모양의 500인지 봐요.
+    # raise_server_exceptions=False: 테스트가 예외로 터지지 않고, 실제 서버처럼 에러 처리가 만든 응답을 받아요
+    def broken_run(request):
+        raise RuntimeError("Gemini 연결 실패")
+
+    monkeypatch.setattr(main_module.agent, "run", broken_run)
+    res = TestClient(main_module.app, raise_server_exceptions=False).post("/api/agent/run", json={"request": "질문"})
+
+    assert res.status_code == 500 and res.json()["error"]["code"] == "INTERNAL_ERROR"
+
+
+def test_Agent_API_빈_요청은_400(client):
+    res = client.post("/api/agent/run", json={"request": ""})
+    assert res.status_code == 400 and res.json()["error"]["code"] == "VALIDATION_ERROR"
