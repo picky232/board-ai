@@ -3,12 +3,13 @@
 <style> .sub2 { font-size: 32px; font-weight: 800; margin-top: 12px; } svg { margin-top: 10px; } </style></head>
 <body>
   <h1>후보를 늘리면 덜 놓치고, 그래도 20배 빠르다</h1>
-  <p class="sub2">벡터 20만 개 · 막대 높이 = HNSW를 안 썼을 때와 결과가 같은 비율</p>
+  <p class="sub2">벡터 20만 개 · 정확도 = HNSW를 안 썼을 때 찾은 가장 가까운 벡터 10개 중, HNSW도 찾은 비율</p>
   <svg id="c" width="1424" height="640"></svg>
 <script>
 const svg = document.getElementById('c');
 const B = 520, T = 80, y = scale(0, 100, B, T, false);
 [0, 50, 100].forEach(v => { el(svg, 'line', { x1: 80, x2: 1400, y1: y(v), y2: y(v), stroke: '#eceef2' }); text(svg, 66, y(v) + 8, v + '%', 22, { anchor: 'end', fill: '#9aa1ad' }); });
+text(svg, 0, T - 30, '정확도', 26, { weight: 800 });
 const bars = [['후보 40개', 72.1, '8.8ms', '#3b78c3'], ['후보 100개', 84.1, '14.8ms', '#3b78c3'], ['후보 200개', 87.2, '24.2ms', '#3b78c3'], ['후보 400개', 90.4, '26.6ms', '#3b78c3'], ['HNSW 안 씀', 100, '약 550ms', '#e8833a']];
 const w = 170, gap = (1320 - w * 5) / 5;
 bars.forEach(([name, p, ms, c], i) => {

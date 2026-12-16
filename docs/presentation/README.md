@@ -10,12 +10,14 @@
 
 ![같은 RAG, 네 가지 구현](../images/01-team-rag.png)
 
-| | 저장소 | 댓글 | 다르게 한 부분 |
-| --- | --- | --- | --- |
-| [소희님](https://github.com/picky232/board-ai/tree/sohee) | MySQL | 본문 뒤에 붙임 | 청크마다 순위·유사도·LLM 전달 여부를 로그로 남김 |
-| [영민님](https://github.com/picky232/board-ai/tree/kylekim0868-cpu) | MongoDB Atlas | 별도 청크 | 질문 12개로 점수 기준 0.64를 정함 |
-| [상철님](https://github.com/picky232/board-ai/tree/Shirokuma0704) | MongoDB | 별도 청크 | 토큰 수로, 문단 → 줄 경계 순서로 자름 |
-| [지호](https://github.com/picky232/board-ai/tree/picky232) | PostgreSQL | 본문 뒤에 붙임 | 찾은 청크를 글 단위로 묶어 글 전체를 넘김. 글과 질문을 따로 임베딩 |
+| | 결과를 거르는 기준 | 기준을 정한 방법 |
+| --- | --- | --- |
+| [소희님](https://github.com/picky232/board-ai/tree/sohee) | 유사도 0.3 이상, 상위 3개 | — |
+| [영민님](https://github.com/picky232/board-ai/tree/kylekim0868-cpu) | 점수 0.64 이상 | 질문 12개(관련·애매·무관)로 측정 |
+| [상철님](https://github.com/picky232/board-ai/tree/Shirokuma0704) | 기준 없음, 본문·댓글에서 1위씩 | — |
+| [지호](https://github.com/picky232/board-ai/tree/picky232) | 거리 0.38 이하 | 평가 질문으로 측정 |
+
+임베딩 모델과 척도(유사도·점수·거리)가 달라 숫자끼리는 비교할 수 없습니다.
 
 ## 3. 팀원 구현에서 얻은 질문
 
@@ -36,8 +38,8 @@
 ![후보를 늘리면 덜 놓치고, 그래도 20배 빠르다](../images/04-hnsw-candidates.png)
 
 - **HNSW는 벡터가 많아야 이점이 있습니다.** 1만 개까지는 안 써도 25ms 이하입니다.
-- **대신 결과가 덜 맞습니다.** 20만 개에서 안 썼을 때와 69%만 같았습니다.
-- **개선:** 검색 후보 수(`hnsw.ef_search`)를 40 → 400으로 늘리면 90%까지 오르고, 여전히 20배 빠릅니다.
+- **대신 정확도가 떨어집니다.** 정확도는 HNSW를 안 썼을 때 찾은 가장 가까운 벡터 10개 중 HNSW도 찾은 비율입니다. 20만 개에서 69%였습니다.
+- **개선:** 검색 후보 수(`hnsw.ef_search`)를 40 → 400으로 늘리면 정확도가 90%까지 오르고, 여전히 20배 빠릅니다.
 
 실제 벡터 41개를 섞어 만든 데이터이고 1회 측정입니다. 실험 스크립트와 원본 출력: [docs/experiments/hnsw](../experiments/hnsw)
 
