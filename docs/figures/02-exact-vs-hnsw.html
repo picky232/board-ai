@@ -4,21 +4,21 @@
   .cols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 40px; }
   .panel { border: 2px solid var(--line); border-radius: 18px; padding: 24px 28px; }
   .panel h2 { font-size: 42px; text-align: center; font-weight: 800; }
-  .panel p { font-size: 32px; font-weight: 800; text-align: center; margin-top: 10px; }
+  .panel p { font-size: 28px; font-weight: 800; text-align: center; margin-top: 8px; line-height: 1.4; }
   svg { display: block; margin: 14px auto 0; }
 </style></head>
 <body>
-  <h1>HNSW를 안 쓰면 전부 비교하고, 쓰면 일부만 비교한다</h1>
+  <h1>HNSW: 그래프를 따라가며 일부만 비교하는 인덱스</h1>
   <div class="cols">
     <div class="panel exact">
       <h2 class="c-exact">HNSW 안 씀 (정확 검색)</h2>
-      <svg id="exact" width="600" height="380" viewBox="0 0 600 380"></svg>
-      <p>항상 정확 · 벡터가 많으면 느림</p>
+      <svg id="exact" width="600" height="340" viewBox="0 0 600 380"></svg>
+      <p>질문과 모든 벡터의 거리를 계산<br>항상 정확 · 벡터가 많으면 느림</p>
     </div>
     <div class="panel ann">
       <h2 class="c-ann">HNSW 씀</h2>
-      <svg id="hnsw" width="600" height="380" viewBox="0 0 600 380"></svg>
-      <p>빠름 · 가끔 놓침</p>
+      <svg id="hnsw" width="600" height="340" viewBox="0 0 600 380"></svg>
+      <p>위층에서 크게, 아래층에서 촘촘히 이동하며 계산<br>빠름 · 가끔 가장 가까운 벡터를 놓침</p>
     </div>
   </div>
 <script>

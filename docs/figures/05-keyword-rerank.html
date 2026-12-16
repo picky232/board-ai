@@ -2,12 +2,13 @@
 <html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
 <style>
   .stage { gap: 40px; align-items: stretch; padding: 0; margin: auto 0; flex: none; }
-  .panel { width: 690px; border: 4px solid; border-radius: 26px; padding: 30px 40px 32px; display: flex; flex-direction: column; gap: 18px; }
+  .panel { width: 690px; border: 4px solid; border-radius: 26px; padding: 26px 36px 26px; display: flex; flex-direction: column; gap: 14px; }
   .head { display: flex; justify-content: space-between; align-items: baseline; }
   h2 { font-size: 42px; font-weight: 800; }
   .verdict { font-size: 32px; font-weight: 800; }
   .what { font-size: 28px; font-weight: 700; }
-  .bars { height: 300px; display: flex; align-items: flex-end; justify-content: center; gap: 70px; border-bottom: 3px solid #9aa1ad; }
+  .idea { font-size: 30px; font-weight: 800; padding: 12px 18px; border-radius: 14px; background: rgba(255,255,255,.7); }
+  .bars { height: 250px; display: flex; align-items: flex-end; justify-content: center; gap: 70px; border-bottom: 3px solid #9aa1ad; }
   .bar { width: 150px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 10px; height: 100%; }
   .bar b { font-size: 44px; font-weight: 800; }
   .bar div { width: 100%; border-radius: 12px 12px 0 0; }
@@ -17,14 +18,15 @@
   .cost b { font-size: 46px; }
 </style></head>
 <body>
-  <h1>키워드 검색은 거의 공짜, 리랭킹은 비싸다</h1>
+  <h1>하이브리드 검색은 거의 공짜, 리랭킹은 비싸다</h1>
   <div class="stage">
     <div class="panel ok">
-      <div class="head"><h2>키워드 검색</h2><span class="verdict c-ok">✓ 넣음</span></div>
+      <div class="head"><h2>하이브리드 검색</h2><span class="verdict c-ok">✓ 넣음</span></div>
+      <div class="idea">뜻으로 찾기 + 글자로 찾기, 두 순위를 합침</div>
       <div class="what">짧은 용어 질문 8개 중 정답이 1순위</div>
       <div class="bars">
-        <div class="bar"><b>6개</b><div style="height:165px;background:#9aa1ad"></div></div>
-        <div class="bar"><b>8개</b><div style="height:220px;background:var(--ok)"></div></div>
+        <div class="bar"><b>6개</b><div style="height:135px;background:#9aa1ad"></div></div>
+        <div class="bar"><b>8개</b><div style="height:180px;background:var(--ok)"></div></div>
       </div>
       <div class="labels"><span>안 씀</span><span>씀</span></div>
       <div class="cost">늘어나는 시간 <b class="c-ok">1ms 미만</b></div>
@@ -32,10 +34,11 @@
     </div>
     <div class="panel no">
       <div class="head"><h2>리랭킹</h2><span class="verdict c-no">✕ 뺌</span></div>
+      <div class="idea">찾은 후보를 LLM이 질문에 맞게 다시 줄 세움</div>
       <div class="what">헷갈리는 질문 12개 중 정답이 1순위</div>
       <div class="bars">
-        <div class="bar"><b>9개</b><div style="height:165px;background:#9aa1ad"></div></div>
-        <div class="bar"><b>12개</b><div style="height:220px;background:var(--no)"></div></div>
+        <div class="bar"><b>9개</b><div style="height:135px;background:#9aa1ad"></div></div>
+        <div class="bar"><b>12개</b><div style="height:180px;background:var(--no)"></div></div>
       </div>
       <div class="labels"><span>안 씀</span><span>씀</span></div>
       <div class="cost">늘어나는 시간 <b class="c-no">질문마다 1.7초</b></div>
