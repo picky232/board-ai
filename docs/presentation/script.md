@@ -1,14 +1,14 @@
 # 4분 발표 대본: 팀 RAG 구현 비교
 
-화면은 README의 [발표: 팀 RAG 구현 비교](../README.md#발표-팀-rag-구현-비교) 섹션을 위에서부터 내려가며 보여 줍니다. **그림 N**이라고 적힌 곳에서 해당 그림으로 넘깁니다.
+화면은 [발표용 README](README.md)를 위에서부터 내려가며 보여 줍니다. **그림 N**이라고 적힌 곳에서 해당 그림으로 넘깁니다.
 
 | 순서 | 내용 | 화면 | 시간 |
 | --- | --- | --- | ---: |
 | 1 | 프로젝트 소개 | 문장 | 15초 |
-| 2 | 각자 RAG를 어떻게 구현했나 | [그림 1](images/01-team-rag.png), 표 | 45초 |
+| 2 | 각자 RAG를 어떻게 구현했나 | [그림 1](../images/01-team-rag.png), 표 | 45초 |
 | 3 | 팀원 구현에서 얻은 질문 | 표 | 25초 |
-| 4 | HNSW 인덱스가 필요 없을 수도 있다 | [그림 2](images/02-exact-vs-hnsw.png), [그림 3](images/03-hnsw-speed.png), [그림 4](images/04-hnsw-candidates.png) | 70초 |
-| 5 | 임베딩과 검색이 답을 정한다 | [그림 5](images/05-keyword-rerank.png) | 40초 |
+| 4 | HNSW 인덱스가 필요 없을 수도 있다 | [그림 2](../images/02-exact-vs-hnsw.png), [그림 3](../images/03-hnsw-speed.png), [그림 4](../images/04-hnsw-candidates.png) | 70초 |
+| 5 | 임베딩과 검색이 답을 정한다 | [그림 5](../images/05-keyword-rerank.png) | 40초 |
 | 6 | 마무리 | 목록 | 15초 |
 | | 합계 | | 3분 30초 |
 
@@ -75,7 +75,7 @@ RAG에서 생성 모델은 검색이 넘겨준 글만 봅니다.
 
 ## 그림 고치기
 
-`docs/figures/*.html`을 고친 뒤 아래로 다시 캡처합니다(저장소 루트에서 실행).
+`docs/figures/*.html`을 고친 뒤 저장소 루트에서 아래로 다시 캡처합니다.
 
 ```bash
 cd docs && for f in figures/0*.html; do "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --allow-file-access-from-files --window-size=1600,900 --force-device-scale-factor=2 --virtual-time-budget=3000 --screenshot="$PWD/images/$(basename $f .html).png" "file://$PWD/$f"; done
