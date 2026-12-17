@@ -279,6 +279,11 @@ function Reply({ message }: { message: Extract<Message, { role: "assistant" }> }
   );
 }
 
+/** 본문 일부를 한 줄로: 마크다운 기호와 줄바꿈을 걷어 낸다. */
+function oneLine(s: string) {
+  return s.replace(/[#*`>|]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
 function ReplyBody({ r }: { r: AgentResult }) {
   if (r.type === "OUT_OF_SCOPE") {
     return <p className="whitespace-pre-wrap rounded-lg bg-amber-50 px-3 py-2 text-amber-800">{r.answer}</p>;
@@ -309,8 +314,19 @@ function ReplyBody({ r }: { r: AgentResult }) {
     const hits = r.data as SearchHit[];
     if (hits.length === 0) return <p className={bubble}>조건에 맞는 글이 없어요.</p>;
     return (
-      <section aria-label="찾은 글" className="space-y-1">
-        <h3 className="text-xs font-medium text-gray-500">찾은 글 {hits.length}개</h3>
+      <section aria-label="찾은 글" className="space-y-2">
+        <div className={`${bubble} space-y-2`}>
+          <p>{r.answer.split("\n")[0]}</p>
+          <ul className="space-y-1.5">
+            {hits.map((h) => (
+              <li key={h.id}>
+                <p className="font-semibold">{h.title}</p>
+                {h.snippet && <p className="text-gray-700">{oneLine(h.snippet)}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <h3 className="text-xs font-medium text-gray-500">참고한 글</h3>
         <ul className="space-y-1">
           {hits.map((h) => (
             <li key={h.id}>

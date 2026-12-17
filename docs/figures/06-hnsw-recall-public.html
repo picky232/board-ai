@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><script src="chart.js"></script>
+<style>
+ .sub2 { font-size: 28px; font-weight: 800; margin-top: 10px; color: var(--sub); }
+ .row { display: flex; gap: 48px; margin-top: 26px; }
+ .panel { flex: 1; }
+ .panel h2 { font-size: 40px; font-weight: 800; }
+ .panel p { font-size: 22px; color: var(--sub); font-weight: 600; margin-top: 6px; line-height: 1.4; }
+ .foot { font-size: 18px; }
+</style></head>
+<body>
+  <h1>후보 수를 늘리면 정확도가 오른다</h1>
+  <p class="sub2">공개 측정 · pgvector HNSW</p>
+  <div class="row">
+    <div class="panel">
+      <h2 class="c-ann">OpenAI 임베딩 100만 개</h2>
+      <svg id="a" width="680" height="560"></svg>
+    </div>
+    <div class="panel">
+      <h2 class="c-exact">GloVe 단어 벡터 118만 개</h2>
+      <svg id="b" width="680" height="560"></svg>
+    </div>
+  </div>
+  <p class="foot">출처: Supabase(2023) · pgContext vs pgvector(2026)</p>
+<script>
+function bars(id, data, color) {
+  const svg = document.getElementById(id);
+  const B = 440, T = 50, y = scale(0, 100, B, T, false);
+  [0, 50, 100].forEach(v => { el(svg, 'line', { x1: 60, x2: 670, y1: y(v), y2: y(v), stroke: '#eceef2' }); text(svg, 50, y(v) + 8, v + '%', 20, { anchor: 'end', fill: '#9aa1ad' }); });
+  const w = 110, gap = (600 - w * data.length) / data.length;
+  data.forEach(([name, p], i) => {
+    const bx = 80 + i * (w + gap) + gap / 2;
+    if (p === null) {
+      el(svg, 'rect', { x: bx, y: y(100), width: w, height: B - y(100), rx: 10, fill: 'none', stroke: '#c9ced8', 'stroke-width': 3, 'stroke-dasharray': '10 8' });
+      text(svg, bx + w / 2, y(55), '값 없음', 26, { anchor: 'middle', weight: 800, fill: '#9aa1ad' });
+    } else {
+      el(svg, 'rect', { x: bx, y: y(p), width: w, height: B - y(p), rx: 10, fill: color, opacity: 0.55 + i * 0.15 });
+      text(svg, bx + w / 2, y(p) - 14, p + '%', 34, { anchor: 'middle', weight: 800 });
+    }
+    text(svg, bx + w / 2, B + 44, name, 26, { anchor: 'middle', weight: 800 });
+  });
+  text(svg, 380, B + 82, '후보 수 (ef_search)', 22, { anchor: 'middle', fill: '#5b6272', weight: 700 });
+}
+bars('a', [['100', 98], ['250', 99]], '#3b78c3');
+bars('b', [['64', 75], ['128', 82], ['256', 87], ['512', 91]], '#e8833a');
+</script>
+</body></html>

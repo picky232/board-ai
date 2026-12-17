@@ -2,8 +2,8 @@
 <html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"><script src="chart.js"></script>
 <style> .sub2 { font-size: 30px; font-weight: 800; margin-top: 10px; } svg { margin-top: 0; } </style></head>
 <body>
-  <h1>벡터가 많을수록 HNSW가 빨라지지만, 결과는 덜 맞는다</h1>
-  <p class="sub2">정확도 = HNSW를 안 썼을 때 찾은 가장 가까운 벡터 10개 중, HNSW도 찾은 비율</p>
+  <h1>벡터가 많을수록 HNSW와의 속도 차이가 벌어진다</h1>
+  <p class="sub2">가장 가까운 벡터 10개를 찾는 시간, 질문 100개 평균</p>
   <svg id="c" width="1424" height="660"></svg>
 <script>
 const svg = document.getElementById('c');
@@ -26,13 +26,13 @@ text(svg, x(200000) + 26, y(623.15) + 10, 'HNSW 안 씀', 30, { weight: 800, fil
 text(svg, x(200000) + 26, y(12.2) + 10, 'HNSW 씀', 30, { weight: 800, fill: '#2b5c99' });
 el(svg, 'text', { x: x(41), y: y(0.3) + 16, 'font-size': 52, 'text-anchor': 'middle', fill: '#1f2430' }, '★');
 text(svg, x(41) + 36, y(0.3) + 10, '우리 게시판 41개', 24, { weight: 800 });
-// 아래 줄: 벡터 수, 정확 검색과 일치하는 비율
-const rows = [['벡터 수', ['1천', '1만', '5만', '10만', '20만'], '#1f2430'], ['정확도', ['98%', '93%', '77%', '78%', '69%'], '#2b5c99']];
+// 아래 줄: 벡터 수, 강제하지 않았을 때 DB 플래너가 고른 방식
+const rows = [['벡터 수', ['1천', '1만', '5만', '10만', '20만'], '#1f2430'], ['DB가 고른 방식', ['전부 비교', 'HNSW', 'HNSW', 'HNSW', 'HNSW'], '#2b5c99']];
 rows.forEach(([h, vals, c], r) => {
   const yy = B + 60 + r * 66;
   if (r > 0) el(svg, 'line', { x1: 0, x2: R + 120, y1: yy - 38, y2: yy - 38, stroke: '#eceef2' });
   text(svg, 0, yy, h, 26, { weight: 800 });
-  vals.forEach((v, i) => text(svg, x(N[i]), yy, v, 26, { anchor: 'middle', weight: 800, fill: c }));
+  vals.forEach((v, i) => text(svg, x(N[i]), yy, v, r > 0 ? 21 : 26, { anchor: 'middle', weight: 800, fill: c }));
 });
 </script>
 </body></html>

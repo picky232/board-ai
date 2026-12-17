@@ -217,10 +217,24 @@ public class AgentService {
 		}
 		ToolCall call = mcp.call(tool, args);
 		steps.add(AgentStep.of(call));
-		String answer = call.ok() ? answerFrom(route.type(), call.text()) : ToolFailure.message(tool, call.text());
+		String answer = call.ok() ? answerFrom(route.type(), call.text(), args) : ToolFailure.message(tool, call.text());
 		Result result = finish(route.type().name(), message, answer, null, steps, Stop.ROUTED, modelCalls, null, start);
 		return new Result(result.runId(), result.type(), answer, null, call.ok() ? parse(call.text()) : null, steps,
 				result.toolsUsed(), Stop.ROUTED, modelCalls, result.millis());
+	}
+
+	/** 찾기 답의 첫 문장. 작성자로 찾았으면 "OO님이 쓴 글은 N개예요."처럼 질문에 바로 답한다. */
+	static String searchLead(Map<String, Object> args, int count) {
+		Object author = args == null ? null : args.get("author");
+		if (author instanceof String name && !name.isBlank()) {
+			return name.strip() + "님이 쓴 글은 " + count + "개예요.";
+		}
+		return "조건에 맞는 글 " + count + "개를 찾았어요.";
+	}
+
+	/** 본문 일부를 한 줄로: 마크다운 기호와 줄바꿈을 걷어 낸다. */
+	static String oneLine(String snippet) {
+		return snippet.replaceAll("[#*`>|]+", " ").replaceAll("\\s+", " ").strip();
 	}
 
 	private static JsonNode parse(String text) {
@@ -233,7 +247,7 @@ public class AgentService {
 	}
 
 	/** 도구 결과(JSON)를 사람이 읽을 답으로. 모양이 예상과 다르면 원문을 그대로 준다. */
-	static String answerFrom(Type type, String text) {
+	static String answerFrom(Type type, String text, Map<String, Object> args) {
 		try {
 			JsonNode json = JSON.readTree(text);
 			String answer = switch (type) {
@@ -259,9 +273,10 @@ public class AgentService {
 					if (json.isEmpty()) {
 						yield "조건에 맞는 글이 없어요.";
 					}
-					StringBuilder sb = new StringBuilder(json.size() + "개 찾았어요.");
+					StringBuilder sb = new StringBuilder(searchLead(args, json.size()));
 					json.forEach(post -> sb.append("\n- [#").append(post.path("id").asLong()).append("] ")
-							.append(post.path("title").asString("")));
+							.append(post.path("title").asString("")).append(": ")
+							.append(oneLine(post.path("snippet").asString(""))));
 					yield sb.toString();
 				}
 				default -> "";

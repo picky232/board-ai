@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css">
+<style>
+ .stage { gap: 80px; }
+ .col { width: 560px; text-align: center; }
+ .col .k { font-size: 36px; font-weight: 800; color: var(--sub); }
+ .col .big { font-size: 120px; font-weight: 800; margin: 18px 0 10px; }
+ .col .ms { font-size: 34px; font-weight: 800; color: var(--sub); }
+ .last { font-size: 34px; font-weight: 800; text-align: center; margin-bottom: 20px; }
+</style></head>
+<body>
+  <h1>벡터가 많아지면 전부 비교는 쓸 수 없다</h1>
+  <div class="stage">
+    <div class="col"><div class="k">벡터 41개</div><div class="big c-exact">차이 없음</div><div class="ms">둘 다 0.3ms</div></div>
+    <div class="arrow">→</div>
+    <div class="col"><div class="k">벡터 20만 개</div><div class="big c-ann">50배</div><div class="ms">전부 비교 623ms · HNSW 12ms</div></div>
+  </div>
+  <p class="last">그래서 HNSW를 쓰고, 놓치는 만큼은 후보 수로 맞춘다</p>
+</body></html>
