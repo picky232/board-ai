@@ -28,7 +28,9 @@ public class PostIndexService implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        List<Long> ids = repository.findUnindexedPostIds();
+        List<Long> ids = args.containsOption("reindex-all")
+                ? repository.findAllPostIds()
+                : repository.findUnindexedPostIds();
         log.info("색인이 필요한 게시글 {}개", ids.size());
         for (Long id : ids) {
             try {

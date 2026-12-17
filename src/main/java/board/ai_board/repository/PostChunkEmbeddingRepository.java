@@ -21,6 +21,9 @@ public interface PostChunkEmbeddingRepository
             """)
     List<Long> findUnindexedPostIds();
 
+    @Query("select p.post_id from Post p order by p.post_id")
+    List<Long> findAllPostIds();
+
     @Modifying
     @Query("delete from PostChunkEmbedding c where c.postId = :postId")
     void deleteChunks(@Param("postId") Long postId);

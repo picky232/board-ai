@@ -9,18 +9,18 @@ public class PostChunker {
     public record PostChunk(Long postId, int chunkIndex, String title, String text) {}
 
     public static List<PostChunk> chunk(PostDetailResponse post) {
-        String heading = "제목: " + post.title() + "\n";
-        StringBuilder content = new StringBuilder()
-            .append("태그: ").append(String.join(", ", post.tags()))
-            .append("\n본문: ").append(post.body());
-
-        for (var comment : post.comments()) {
-            content.append("\n댓글: ").append(comment.body());
-        }
-
-        int chunkSize = 800;
-        int[] characters = content.toString().codePoints().toArray();
         List<PostChunk> chunks = new ArrayList<>();
+        appendChunks(chunks, post, "태그: " + String.join(", ", post.tags()) + "\n본문: " + post.body());
+        for (var comment : post.comments()) {
+            appendChunks(chunks, post, "댓글: " + comment.body());
+        }
+        return chunks;
+    }
+
+    private static void appendChunks(List<PostChunk> chunks, PostDetailResponse post, String content) {
+        String heading = "제목: " + post.title() + "\n";
+        int chunkSize = 800;
+        int[] characters = content.codePoints().toArray();
 
         for (int start = 0; start < characters.length; start += chunkSize) {
             int length = Math.min(chunkSize, characters.length - start);
@@ -28,7 +28,5 @@ public class PostChunker {
 
             chunks.add(new PostChunk(post.id(), chunks.size(), post.title(), heading + part));
         }
-
-        return chunks;
     }
 }
